@@ -359,7 +359,7 @@ class _LoginPageState extends State<LoginPage> {
   String? _error;
 
   String _normalizePhone(String input) {
-    var phone = input.trim().replaceAll(RegExp(r'\\s'), '').replaceAll('-', '').replaceAll('(', '').replaceAll(')', '');
+    var phone = input.trim().replaceAll(RegExp(r'\s'), '').replaceAll('-', '').replaceAll('(', '').replaceAll(')', '');
     if (phone.startsWith('01') && phone.length == 11) {
       return '+88$phone';
     }
