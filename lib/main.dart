@@ -28,7 +28,7 @@ class MediStockApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF3F6F8),
         fontFamily: 'Roboto',
       ),
-      home: const DashboardPage(),
+      home: const AuthGate(),
     );
   }
 }
@@ -77,11 +77,12 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
         ),
         actions: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8),
-            child: Center(
-              child: Text('ADMIN PREVIEW', style: TextStyle(fontSize: 10, letterSpacing: 1.1)),
-            ),
+          IconButton(
+            tooltip: 'লগআউট',
+            onPressed: () async {
+              await Supabase.instance.client.auth.signOut();
+            },
+            icon: const Icon(Icons.logout_rounded),
           ),
           IconButton(
             tooltip: 'নোটিফিকেশন',
@@ -290,6 +291,221 @@ class _DashboardPageState extends State<DashboardPage> {
             const SizedBox(height: 8),
             const Text('এই মডিউলটি পরবর্তী ধাপে তৈরি করা হবে।', style: TextStyle(color: Color(0xFF627D98))),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key});
+
+  Future<Map<String, dynamic>?> _loadProfile(String userId) async {
+    return await Supabase.instance.client
+        .from('profiles')
+        .select('full_name, role, is_active')
+        .eq('id', userId)
+        .maybeSingle();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<AuthState>(
+      stream: Supabase.instance.client.auth.onAuthStateChange,
+      builder: (context, snapshot) {
+        final user = Supabase.instance.client.auth.currentUser;
+        if (user == null) return const LoginPage();
+
+        return FutureBuilder<Map<String, dynamic>?>(
+          future: _loadProfile(user.id),
+          builder: (context, profileSnapshot) {
+            if (profileSnapshot.connectionState != ConnectionState.done) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (profileSnapshot.hasError) {
+              return AccessProblemPage(
+                message: 'প্রোফাইল যাচাই করা যায়নি। Database permission policy সেটআপ করুন।',
+              );
+            }
+            final profile = profileSnapshot.data;
+            if (profile == null || profile['is_active'] != true) {
+              return const AccessProblemPage(
+                message: 'আপনার অ্যাকাউন্ট সক্রিয় নয় অথবা Admin Profile পাওয়া যায়নি।',
+              );
+            }
+            return const DashboardPage();
+          },
+        );
+      },
+    );
+  }
+}
+
+class LoginPage extends StatefulWidget {
+  const LoginPage({super.key});
+
+  @override
+  State<LoginPage> createState() => _LoginPageState();
+}
+
+class _LoginPageState extends State<LoginPage> {
+  final _phoneController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _loading = false;
+  bool _hidePassword = true;
+  String? _error;
+
+  String _normalizePhone(String input) {
+    var phone = input.trim().replaceAll(RegExp(r'[\\s\\-()]'), '');
+    if (phone.startsWith('01') && phone.length == 11) {
+      return '+88$phone';
+    }
+    if (phone.startsWith('8801')) return '+$phone';
+    return phone;
+  }
+
+  Future<void> _login() async {
+    if (_phoneController.text.trim().isEmpty ||
+        _passwordController.text.isEmpty) {
+      setState(() => _error = 'মোবাইল নম্বর ও পাসওয়ার্ড লিখুন।');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await Supabase.instance.client.auth.signInWithPassword(
+        phone: _normalizePhone(_phoneController.text),
+        password: _passwordController.text,
+      );
+    } on AuthException catch (e) {
+      setState(() => _error = e.message);
+    } catch (_) {
+      setState(() => _error = 'লগইন করা যায়নি। নম্বর, পাসওয়ার্ড ও সংযোগ পরীক্ষা করুন।');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _phoneController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 430),
+            child: Card(
+              elevation: 3,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+              child: Padding(
+                padding: const EdgeInsets.all(26),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const CircleAvatar(
+                      radius: 34,
+                      backgroundColor: Color(0xFFE2F4F1),
+                      child: Icon(Icons.local_pharmacy_rounded, size: 36, color: Color(0xFF087F8C)),
+                    ),
+                    const SizedBox(height: 16),
+                    const Text('MediStock', textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800, color: Color(0xFF102A43))),
+                    const SizedBox(height: 5),
+                    const Text('ফার্মেসি ম্যানেজমেন্ট সিস্টেম', textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF627D98))),
+                    const SizedBox(height: 28),
+                    TextField(
+                      controller: _phoneController,
+                      keyboardType: TextInputType.phone,
+                      decoration: const InputDecoration(
+                        labelText: 'মোবাইল নম্বর',
+                        hintText: '01XXXXXXXXX',
+                        prefixIcon: Icon(Icons.phone_android_rounded),
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 15),
+                    TextField(
+                      controller: _passwordController,
+                      obscureText: _hidePassword,
+                      onSubmitted: (_) => _loading ? null : _login(),
+                      decoration: InputDecoration(
+                        labelText: 'পাসওয়ার্ড',
+                        prefixIcon: const Icon(Icons.lock_outline_rounded),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                          icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
+                        ),
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 12),
+                      Text(_error!, style: const TextStyle(color: Colors.red, fontSize: 13)),
+                    ],
+                    const SizedBox(height: 22),
+                    FilledButton(
+                      onPressed: _loading ? null : _login,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: const Color(0xFF087F8C),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      child: _loading
+                          ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                          : const Text('লগইন করুন'),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text('নিরাপদ অ্যাক্সেস • অনুমোদিত ব্যবহারকারীদের জন্য',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: Color(0xFF829AB1))),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AccessProblemPage extends StatelessWidget {
+  final String message;
+  const AccessProblemPage({super.key, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.admin_panel_settings_outlined, size: 48, color: Color(0xFFB7791F)),
+              const SizedBox(height: 14),
+              const Text('অ্যাক্সেস যাচাই প্রয়োজন', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              Text(message, textAlign: TextAlign.center),
+              const SizedBox(height: 18),
+              OutlinedButton(
+                onPressed: () => Supabase.instance.client.auth.signOut(),
+                child: const Text('লগআউট'),
+              ),
+            ],
+          ),
         ),
       ),
     );
