@@ -406,7 +406,7 @@ class _LoginPageState extends State<LoginPage> {
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'লগইন ব্যর্থ হয়েছে। নম্বর, পাসওয়ার্ড ও ইন্টারনেট পরীক্ষা করুন।');
+        setState(() => _error = 'লগইন ত্রুটি: ${e.toString()}');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
