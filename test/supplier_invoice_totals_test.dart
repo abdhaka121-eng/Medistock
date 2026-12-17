@@ -3,7 +3,7 @@ import 'package:medistock/supplier_invoice_totals.dart';
 
 void main() {
   group('SupplierInvoiceTotals', () {
-    test('calculates VAT and MediStock payable from aggregate TP', () {
+    test('calculates Tax and MediStock payable from aggregate TP', () {
       final totals = SupplierInvoiceTotals.calculate(
         totalTpPaisa: SupplierInvoiceTotals.parsePaisa('12345.67'),
         companyPayablePaisa: SupplierInvoiceTotals.parsePaisa('15000.00'),
@@ -19,7 +19,7 @@ void main() {
       );
     });
 
-    test('rounds VAT half-up only once at the final paisa boundary', () {
+    test('rounds Tax half-up only once at the final paisa boundary', () {
       final totals = SupplierInvoiceTotals.calculate(
         totalTpPaisa: SupplierInvoiceTotals.parsePaisa('0.10'),
         companyPayablePaisa: SupplierInvoiceTotals.parsePaisa('1.00'),
