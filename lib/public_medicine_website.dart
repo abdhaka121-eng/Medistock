@@ -294,12 +294,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   void _openMedicine(Map<String, dynamic> item) {
-    // Reset the existing page position BEFORE replacing the visible content.
-    // Resetting after layout can be clamped to a different extent for each item.
     FocusScope.of(context).unfocus();
-    if (_pageScroll.hasClients) {
-      _pageScroll.jumpTo(0);
-    }
     setState(() {
       _selected = item;
       _results = [];
@@ -308,6 +303,15 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       _variantsLoading = true;
     });
     _loadMedicineVariants(item);
+  }
+
+  void _closeMedicine() {
+    if (_selected == null) return;
+    setState(() {
+      _selected = null;
+      _variants = [];
+      _variantsLoading = false;
+    });
   }
 
   void _changed(String value) {
@@ -696,7 +700,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         border: Border.all(color: const Color(0xFFDCE7EC)), boxShadow: const [BoxShadow(color: Color(0x08163B4D), blurRadius: 20, offset: Offset(0, 7))]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          IconButton(onPressed: () => setState(() => _selected = null), icon: const Icon(Icons.arrow_back_rounded, color: teal), tooltip: 'ফিরে যান'),
           const Spacer(),
           TextButton.icon(
             onPressed: () => setState(() => _englishDetails = !_englishDetails),
@@ -781,7 +784,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width < 600 ? 18.0 : width < 1000 ? 36.0 : 72.0;
     final columns = width >= 1100 ? 4 : width >= 760 ? 3 : 2;
-    final showCatalog = _search.text.trim().isEmpty && _selected == null;
+    final showCatalog = _search.text.trim().isEmpty;
+    final selectedCatalogIndex = _selected == null ? -1 : _catalog.indexWhere((item) => _v(item['id']) == _v(_selected!['id']));
     final heading = _companyFilter == null ? 'বাংলাদেশের ওষুধের ক্যাটালগ' : 'নির্বাচিত প্রতিষ্ঠানের ওষুধ';
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FA),
@@ -827,7 +831,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               const SizedBox(height: 23),
               _searchBox(),
               _suggestions(),
-              if (_selected != null) _details(_selected!),
+              if (_selected != null && (!showCatalog || selectedCatalogIndex < 0))
+                TapRegion(onTapOutside: (_) => _closeMedicine(), child: _details(_selected!)),
             ]))))),
         if (showCatalog) ...[
           SliverToBoxAdapter(child: Padding(
@@ -890,16 +895,56 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           else
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: horizontal),
-              sliver: SliverGrid(
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: columns, crossAxisSpacing: 13, mainAxisSpacing: 13,
-                  mainAxisExtent: 224,
-                ),
+              sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => Center(child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 360),
-                    child: _productCard(_catalog[index], index))),
-                  childCount: _catalog.length,
+                  (context, rowIndex) {
+                    final rowCount = (_catalog.length / columns).ceil();
+                    final hasInlineDetails = selectedCatalogIndex >= 0;
+                    final selectedRow = hasInlineDetails ? selectedCatalogIndex ~/ columns : -1;
+                    if (hasInlineDetails && rowIndex == selectedRow + 1) {
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 16),
+                        child: TapRegion(
+                          onTapOutside: (_) => _closeMedicine(),
+                          child: _details(_selected!),
+                        ),
+                      );
+                    }
+                    final actualRow = hasInlineDetails && rowIndex > selectedRow ? rowIndex - 1 : rowIndex;
+                    if (actualRow >= rowCount) return const SizedBox.shrink();
+                    final start = actualRow * columns;
+                    final end = (start + columns).clamp(0, _catalog.length);
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 13),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var itemIndex = start; itemIndex < end; itemIndex++) ...[
+                            if (itemIndex > start) const SizedBox(width: 13),
+                            Expanded(
+                              child: SizedBox(
+                                height: 224,
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 360),
+                                    child: SizedBox.expand(
+                                      child: _productCard(_catalog[itemIndex], itemIndex),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                          for (var empty = end - start; empty < columns; empty++) ...[
+                            if (empty > 0) const SizedBox(width: 13),
+                            const Expanded(child: SizedBox(height: 224)),
+                          ],
+                        ],
+                      ),
+                    );
+                  },
+                  childCount: (_catalog.length / columns).ceil() +
+                      (selectedCatalogIndex >= 0 ? 1 : 0),
                 ),
               ),
             ),
