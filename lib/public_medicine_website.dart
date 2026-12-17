@@ -34,15 +34,21 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
 
   Future<void> _loadCompanies() async {
     try {
-      final rows = await Supabase.instance.client
-          .from('pharma_companies')
-          .select('id,name')
-          .eq('is_active', true)
-          .not('verified_at', 'is', null)
-          .order('name')
-          .limit(300);
+      final client = Supabase.instance.client;
+      final all = <Map<String, dynamic>>[];
+      for (var offset = 0; ; offset += 1000) {
+        final rows = await client
+            .from('pharma_companies')
+            .select('id,name')
+            .eq('is_active', true)
+            .not('verified_at', 'is', null)
+            .order('name')
+            .range(offset, offset + 999);
+        all.addAll(List<Map<String, dynamic>>.from(rows));
+        if (rows.length < 1000) break;
+      }
       if (!mounted) return;
-      setState(() => _companies = List<Map<String, dynamic>>.from(rows));
+      setState(() => _companies = all);
     } catch (_) {
       // Keep the catalogue usable even if the company directory is temporarily unavailable.
     }
