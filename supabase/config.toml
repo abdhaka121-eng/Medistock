@@ -1,0 +1,12 @@
+# Supabase Edge Function deployment settings.
+# The login endpoint is unauthenticated at the gateway because users have not
+# signed in yet; it validates the mobile number/password server-side and
+# enforces a database-backed rate limit before issuing a Supabase session.
+[functions.mobile-login]
+verify_jwt = false
+
+[functions.admin-create-user]
+verify_jwt = true
+
+[functions.admin-reset-password]
+verify_jwt = true
