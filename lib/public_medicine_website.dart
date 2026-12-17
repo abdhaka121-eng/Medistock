@@ -458,7 +458,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     return Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('একই ব্র্যান্ডের অন্যান্য অপশন',
+        const Text('Also available as',
           style: TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         LayoutBuilder(builder: (context, constraints) {
@@ -734,10 +734,10 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         ]),
       );
     }
-    Widget metricTile(String label, String value, Color color) => Container(
+    Widget priceTile(String label, String calculation, String amount, Color color) => Container(
       width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 72),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      constraints: const BoxConstraints(minHeight: 88),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 11),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(11),
@@ -748,11 +748,14 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         children: [
           Text(label, textAlign: TextAlign.center,
             maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Text(value, textAlign: TextAlign.center,
-            maxLines: 2, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w900)),
+            style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 5),
+          if (calculation.isNotEmpty) Text(calculation, textAlign: TextAlign.center,
+            style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text(amount, textAlign: TextAlign.center,
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w900)),
         ],
       ),
     );
@@ -779,25 +782,31 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             if (_v(item['dosage_form']).isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 5), child: Text(_dosageFormEnglish(item['dosage_form']),
                 style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
-            if (_v(item['generic_name']).isNotEmpty || _v(item['strength']).isNotEmpty)
-              Padding(padding: const EdgeInsets.only(top: 5), child: Text([
-                _v(item['generic_name']), _v(item['strength']),
-              ].where((e) => e.isNotEmpty).join(' · '),
-                style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
+            if (_v(item['generic_name']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 12), child: Text(_v(item['generic_name']),
+                style: const TextStyle(fontSize: 17, color: teal, fontWeight: FontWeight.w700))),
+            if (_v(item['strength']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(_v(item['strength']),
+                style: const TextStyle(fontSize: 16, color: muted, fontWeight: FontWeight.w500))),
+            if (companyName.isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(companyName,
+                style: const TextStyle(fontSize: 15, color: muted, fontWeight: FontWeight.w500))),
           ],
         )),
         const SizedBox(height: 12),
         LayoutBuilder(builder: (context, constraints) {
-          final tileWidth = (constraints.maxWidth - 10) / 2;
-          final unitAmount = _v(item['unit_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ' + _v(item['unit_mrp']);
-          final stripAmount = stripPrice == null ? '' : '৳ ' + stripPrice.replaceFirst('৳ ', '');
+          final tileWidth = (constraints.maxWidth - 20) / 3;
+          final unitsInBox = packMatch == null ? null :
+              (int.tryParse(packMatch.group(1)!) ?? 0) * (int.tryParse(packMatch.group(2)!) ?? 0);
+          final unitAmount = unitPaisa == null ? 'তথ্য নেই' : _formatPaisa(unitPaisa);
+          final stripAmount = stripPrice ?? 'তথ্য নেই';
           final boxAmount = _v(item['pack_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ' + _v(item['pack_mrp']);
+          final stripCalculation = unitsPerStrip == null ? '' : '১ × $unitsPerStrip = $unitsPerStrip টি';
+          final boxCalculation = packMatch == null ? packSize : '${packMatch.group(1)} × ${packMatch.group(2)} = ${unitsInBox ?? 0} টি';
           return Wrap(spacing: 10, runSpacing: 10, children: [
-            SizedBox(width: tileWidth, child: metricTile('একক মূল্য', unitAmount, const Color(0xFFEAF5FF))),
-            if (stripPrice != null) SizedBox(width: tileWidth, child: metricTile('স্ট্রিপ', stripAmount, const Color(0xFFFFF1E5))),
-            SizedBox(width: tileWidth, child: metricTile('বক্স মূল্য', boxAmount, const Color(0xFFEAF8EF))),
-            SizedBox(width: tileWidth, child: metricTile(detailLabel('(বক্স সাইজ)', '(Box Size)'),
-              packSize.isEmpty ? 'তথ্য নেই' : packSize, const Color(0xFFF2ECFF))),
+            SizedBox(width: tileWidth, child: priceTile('একক মূল্য', '১টি', unitAmount, const Color(0xFFEAF5FF))),
+            if (stripPrice != null) SizedBox(width: tileWidth, child: priceTile('পাতার মূল্য', stripCalculation, stripAmount, const Color(0xFFFFF1E5))),
+            SizedBox(width: tileWidth, child: priceTile('বক্স মূল্য', boxCalculation, boxAmount, const Color(0xFFEAF8EF))),
           ]);
         }),
         _medicineVariants(),
