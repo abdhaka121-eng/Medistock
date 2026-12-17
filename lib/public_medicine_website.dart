@@ -261,10 +261,12 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         'dosage_form.ilike.%$term%',
         'use_for.ilike.%$term%',
         'description.ilike.%$term%',
+        'registration_number.ilike.%$term%',
+        'therapeutic_system.ilike.%$term%',
         if (companyIds.isNotEmpty) 'company_id.in.(' + companyIds.join(',') + ')',
       ].join(',');
       final rows = await Supabase.instance.client.from('medicine_master').select(
-        'id,brand_name,generic_name,strength,dosage_form,description,use_for,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
+        'id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
         .eq('is_active', true)
         .eq('data_status', 'verified')
         .not('verified_at', 'is', null)
@@ -373,6 +375,17 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     ]));
   }
 
+  String _systemLabel(dynamic value) {
+    switch (_v(value)) {
+      case 'allopathic': return 'এলোপ্যাথিক';
+      case 'ayurvedic': return 'আয়ুর্বেদিক';
+      case 'herbal': return 'হারবাল';
+      case 'homeopathic_biochemic': return 'হোমিওপ্যাথিক / বায়োকেমিক';
+      case 'unani': return 'ইউনানি';
+      default: return _v(value);
+    }
+  }
+
   Widget _details(Map<String, dynamic> item) {
     final company = item['pharma_companies'];
     final companyName = company is Map ? company['name'] : null;
@@ -396,6 +409,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         const SizedBox(height: 18), const Divider(color: Color(0xFFEDF1F3)),
         _detailRow('মাত্রা', item['strength']),
         _detailRow('ওষুধের ধরন', item['dosage_form']),
+        _detailRow('ঔষধের শ্রেণি', _systemLabel(item['therapeutic_system'])),
+        _detailRow('নিবন্ধন নম্বর (DAR)', item['registration_number']),
         _detailRow('প্রস্তুতকারক প্রতিষ্ঠান', companyName),
         _detailRow('ব্যবহার', item['use_for']),
         _detailRow('বিবরণ', item['description']),
