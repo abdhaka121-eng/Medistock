@@ -41,7 +41,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             .from('pharma_companies')
             .select('id,name')
             .eq('is_active', true)
-            .not('verified_at', 'is', null)
+            .order('display_order')
             .order('name')
             .range(offset, offset + 999);
         all.addAll(List<Map<String, dynamic>>.from(rows));
