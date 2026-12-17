@@ -441,63 +441,45 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     }
     if (_variants.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 8),
+      padding: const EdgeInsets.only(top: 12, bottom: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('একই নামের অন্যান্য মাত্রা',
           style: TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 7),
+        const SizedBox(height: 8),
         LayoutBuilder(builder: (context, constraints) {
           final tileWidth = (constraints.maxWidth - 8) / 2;
-          const colors = [
-            Color(0xFFE7F4FF),
-            Color(0xFFFFF0E4),
-            Color(0xFFE9F7EF),
-            Color(0xFFF1EBFF),
-          ];
-          return Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (var i = 0; i < _variants.length; i++)
-                SizedBox(
-                  width: tileWidth,
-                  child: Material(
-                    color: colors[i % colors.length],
-                    borderRadius: BorderRadius.circular(9),
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(9),
-                      onTap: () => _openMedicine(_variants[i]),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
-                        child: Row(children: [
-                          const Icon(Icons.medication_outlined, color: teal, size: 16),
-                          const SizedBox(width: 6),
-                          Expanded(child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_v(_variants[i]['strength']).isEmpty
-                                  ? _v(_variants[i]['brand_name'])
-                                  : _v(_variants[i]['strength']),
-                                maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
-                              const SizedBox(height: 2),
-                              Text([
-                                _v(_variants[i]['brand_name']),
-                                _v(_variants[i]['dosage_form']),
-                              ].where((part) => part.isNotEmpty).join(' • '),
-                                maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w600)),
-                            ],
-                          )),
+          const colors = [Color(0xFFE7F4FF), Color(0xFFFFF0E4), Color(0xFFE9F7EF), Color(0xFFF1EBFF)];
+          return Wrap(spacing: 8, runSpacing: 8, children: [
+            for (var i = 0; i < _variants.length; i++)
+              SizedBox(
+                width: tileWidth,
+                child: Material(
+                  color: colors[i % colors.length],
+                  borderRadius: BorderRadius.circular(10),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => _openMedicine(_variants[i]),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 9),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_v(_variants[i]['brand_name']),
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: navy, fontSize: 11, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 4),
+                        Row(children: [
+                          Expanded(child: Text(
+                            [_v(_variants[i]['strength']), _v(_variants[i]['dosage_form'])]
+                              .where((part) => part.isNotEmpty).join(' • '),
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: teal, fontSize: 10, fontWeight: FontWeight.w800))),
                           const Icon(Icons.chevron_right_rounded, color: teal, size: 16),
                         ]),
-                      ),
+                      ]),
                     ),
                   ),
                 ),
-            ],
-          );
+              ),
+          ]);
         }),
       ]),
     );
@@ -737,13 +719,26 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       );
     }
     Widget metricTile(String label, String value, Color color) => Container(
-      width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 11),
-      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
-      child: Column(children: [
-        Text(value, textAlign: TextAlign.center, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 4),
-        Text(label, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
-      ]),
+      width: double.infinity,
+      constraints: const BoxConstraints(minHeight: 72),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: navy.withValues(alpha: .06)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(label, textAlign: TextAlign.center,
+            maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(value, textAlign: TextAlign.center,
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w900)),
+        ],
+      ),
     );
 
     return Padding(
@@ -955,6 +950,16 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                     final start = rowIndex * columns;
                     final end = (start + columns).clamp(0, _catalog.length);
                     final rowHasSelection = selectedCatalogIndex >= start && selectedCatalogIndex < end;
+                    if (rowHasSelection) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 13),
+                        child: TapRegion(
+                          groupId: _selected,
+                          onTapOutside: (_) => _closeMedicine(),
+                          child: _details(_selected!),
+                        ),
+                      );
+                    }
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 13),
                       child: LayoutBuilder(
@@ -964,22 +969,12 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                             spacing: 13,
                             runSpacing: 13,
                             children: [
-                              for (var itemIndex = start; itemIndex < end; itemIndex++) ...[
+                              for (var itemIndex = start; itemIndex < end; itemIndex++)
                                 SizedBox(
                                   width: tileWidth,
                                   height: 224,
                                   child: _productCard(_catalog[itemIndex], itemIndex),
                                 ),
-                                if (rowHasSelection && itemIndex == selectedCatalogIndex)
-                                  SizedBox(
-                                    width: constraints.maxWidth,
-                                    child: TapRegion(
-                                      groupId: _selected,
-                                      onTapOutside: (_) => _closeMedicine(),
-                                      child: _details(_selected!),
-                                    ),
-                                  ),
-                              ],
                             ],
                           );
                         },
