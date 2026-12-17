@@ -42,6 +42,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   final _invoiceNumber = TextEditingController();
   final _companyPayable = TextEditingController();
   final _screenshot = ScreenshotController();
+  final ImagePicker _imagePicker = ImagePicker();
+  final List<PlatformFile> _sourceFiles = [];
   final List<_InvoiceLine> _lines = [_InvoiceLine()];
   String? _error;
   bool _busy = false;
