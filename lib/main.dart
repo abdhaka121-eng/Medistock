@@ -5,6 +5,7 @@ import 'supabase_config.dart';
 import 'medicine_master_page.dart';
 import 'user_management_page.dart';
 import 'pharmaceutical_vat_calculator.dart';
+import 'supplier_invoice_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -171,7 +172,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? _dashboardContent(wide)
                 : selectedIndex == 1
                     ? const MedicineMasterPage()
-                    : selectedIndex == 7
+                    : selectedIndex == 3
+                        ? const SupplierInvoicePage()
+                        : selectedIndex == 7
                         ? const UserManagementPage()
                         : _placeholderContent(),
           ),
