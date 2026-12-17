@@ -36,8 +36,8 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
           .from('medicine_master')
           .select('id, brand_name, generic_name, strength, dosage_form, '
               'registration_number, pack_label, units_per_pack, unit_mrp, '
-              'pack_mrp, description, therapeutic_system, data_status, '
-              'source_name, source_url, pharma_companies(name)');
+              'pack_mrp, description, therapeutic_system, '
+              'pharma_companies(name)');
 
       if (_mode == 'brand') {
         request = request.ilike('brand_name', '%$term%');
@@ -233,7 +233,6 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     final form = row['dosage_form']?.toString() ?? '';
     final pack = row['pack_label']?.toString() ?? '';
     final units = row['units_per_pack']?.toString() ?? '';
-    final status = row['data_status']?.toString() ?? 'pending';
 
     return Card(
       elevation: 0,
@@ -288,41 +287,13 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                         fontSize: 11, color: Color(0xFF627D98))),
               ),
             const SizedBox(height: 9),
-            Row(
-              children: [
-                Icon(
-                  status == 'verified'
-                      ? Icons.verified_rounded
-                      : Icons.info_outline_rounded,
-                  size: 15,
-                  color: status == 'verified'
-                      ? const Color(0xFF16835D)
-                      : const Color(0xFFB7791F),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  status == 'verified' ? 'যাচাইকৃত তথ্য' : 'তথ্য যাচাইাধীন',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: status == 'verified'
-                        ? const Color(0xFF16835D)
-                        : const Color(0xFF946200),
-                  ),
-                ),
-                const Spacer(),
-                const Text(
-                  'Stock থেকে আলাদা',
-                  style: TextStyle(fontSize: 11, color: Color(0xFF627D98)),
-                ),
-              ],
-            ),
-            if ((row['source_name'] ?? '').toString().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Text('উৎস: ${row['source_name']}',
-                    style: const TextStyle(
-                        fontSize: 10, color: Color(0xFF829AB1))),
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                'Master তথ্য • Stock থেকে আলাদা',
+                style: TextStyle(fontSize: 11, color: Color(0xFF627D98)),
               ),
+            ),
           ],
         ),
       ),
