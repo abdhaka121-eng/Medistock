@@ -592,27 +592,30 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           SliverToBoxAdapter(child: Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 30, horizontal, 15),
             child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240),
-              child: Row(children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(heading, style: const TextStyle(color: navy, fontSize: 19, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 4),
                   Text(_companyFilter == null ? 'সব যাচাইকৃত ও সক্রিয় ওষুধ' : 'প্রতিষ্ঠানের যাচাইকৃত ও সক্রিয় ওষুধ',
                     style: const TextStyle(color: muted, fontSize: 11)),
-                ])),
-                if (_companyFilter != null) ...[
-                  OutlinedButton.icon(
-                    onPressed: _profileLoading ? null : () {
-                      final company = _companies.firstWhere(
-                        (item) => item['id'].toString() == _companyFilter,
-                        orElse: () => <String, dynamic>{'id': _companyFilter, 'name': 'কোম্পানি'},
-                      );
-                      _showCompanyProfile(company);
-                    },
-                    icon: const Icon(Icons.info_outline_rounded, size: 17),
-                    label: const Text('কোম্পানি সম্পর্কে জানুন'),
-                  ),
-                  TextButton(onPressed: _showAllProducts, child: const Text('সব ওষুধ দেখুন')),
-                ],
+                ]),
+                if (_companyFilter != null) Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                    OutlinedButton.icon(
+                      onPressed: _profileLoading ? null : () {
+                        final company = _companies.firstWhere(
+                          (item) => item['id'].toString() == _companyFilter,
+                          orElse: () => <String, dynamic>{'id': _companyFilter, 'name': 'কোম্পানি'},
+                        );
+                        _showCompanyProfile(company);
+                      },
+                      icon: const Icon(Icons.info_outline_rounded, size: 17),
+                      label: const Text('কোম্পানি সম্পর্কে জানুন'),
+                    ),
+                    TextButton(onPressed: _showAllProducts, child: const Text('সব ওষুধ দেখুন')),
+                  ]),
+                ),
               ]))))),
           if (_catalog.isEmpty && _catalogLoading)
             const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: teal))))
