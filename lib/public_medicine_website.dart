@@ -11,7 +11,7 @@ class PublicMedicineWebsite extends StatefulWidget {
 class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   final _search = TextEditingController();
   final _focus = FocusNode();
-  final _pageScroll = ScrollController();
+  final _pageScroll = ScrollController(initialScrollOffset: 0, keepScrollOffset: false);
   Timer? _timer;
   bool _loading = false;
   String? _error;
