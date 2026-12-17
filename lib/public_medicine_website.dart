@@ -22,6 +22,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   bool _catalogLoading = false;
   bool _catalogHasMore = true;
   int _catalogOffset = 0;
+  int _catalogRequest = 0;
   String? _companyFilter;
 
   @override
@@ -48,13 +49,18 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   Future<void> _loadCatalog({bool reset = false}) async {
-    if (_catalogLoading || (!reset && !_catalogHasMore)) return;
+    if ((!reset && _catalogLoading) || (!reset && !_catalogHasMore)) return;
+
+    final request = ++_catalogRequest;
+    final filter = _companyFilter;
     if (reset) {
       _catalogOffset = 0;
       _catalogHasMore = true;
       _catalog.clear();
     }
+    final offset = _catalogOffset;
     setState(() => _catalogLoading = true);
+
     try {
       var query = Supabase.instance.client
           .from('medicine_master')
@@ -62,26 +68,28 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           .eq('is_active', true)
           .eq('data_status', 'verified')
           .not('verified_at', 'is', null);
-      if (_companyFilter != null) query = query.eq('company_id', _companyFilter!);
+      if (filter != null) query = query.eq('company_id', filter);
       final rows = await query
           .order('brand_name')
-          .range(_catalogOffset, _catalogOffset + 39);
-      if (!mounted) return;
+          .range(offset, offset + 39);
+      if (!mounted || request != _catalogRequest) return;
       final page = List<Map<String, dynamic>>.from(rows);
       setState(() {
         _catalog.addAll(page);
-        _catalogOffset += page.length;
+        _catalogOffset = offset + page.length;
         _catalogHasMore = page.length == 40;
       });
     } catch (_) {
-      if (mounted) {
+      if (mounted && request == _catalogRequest) {
         setState(() => _catalogHasMore = false);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('ওষুধের ক্যাটালগ লোড করা যায়নি। পরে আবার চেষ্টা করুন।')),
         );
       }
     } finally {
-      if (mounted) setState(() => _catalogLoading = false);
+      if (mounted && request == _catalogRequest) {
+        setState(() => _catalogLoading = false);
+      }
     }
   }
 
