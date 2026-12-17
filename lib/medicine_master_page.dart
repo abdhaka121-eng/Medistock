@@ -538,7 +538,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     subtitle: Text(item['is_active'] == true ? 'Web-এ সক্রিয়' : 'Web-এ লুকানো',
                       style: const TextStyle(fontSize: 10)),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      IconButton(
+                      if (item['is_active'] == true) IconButton(
                         tooltip: 'কোম্পানির বিস্তারিত তথ্য',
                         onPressed: () => _manageCompanyProfile(item),
                         icon: const Icon(Icons.article_outlined, size: 19),
