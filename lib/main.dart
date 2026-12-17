@@ -176,7 +176,9 @@ class _DashboardPageState extends State<DashboardPage> {
                         ? const SupplierInvoicePage()
                         : selectedIndex == 7
                         ? const UserManagementPage()
-                        : _placeholderContent(),
+                        : selectedIndex == 8
+                            ? const AdminPasswordResetPage()
+                            : _placeholderContent(),
           ),
         ],
       ),
@@ -835,6 +837,172 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                   ],
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AdminPasswordResetPage extends StatefulWidget {
+  const AdminPasswordResetPage({super.key});
+
+  @override
+  State<AdminPasswordResetPage> createState() => _AdminPasswordResetPageState();
+}
+
+class _AdminPasswordResetPageState extends State<AdminPasswordResetPage> {
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _loading = false;
+  bool _hidePassword = true;
+  bool _hideConfirm = true;
+  String? _message;
+  bool _success = false;
+
+  Future<void> _changePassword() async {
+    final password = _passwordController.text;
+    final confirm = _confirmController.text;
+
+    if (password.length < 8) {
+      setState(() {
+        _success = false;
+        _message = 'নতুন পাসওয়ার্ড কমপক্ষে ৮ অক্ষরের হতে হবে।';
+      });
+      return;
+    }
+    if (password != confirm) {
+      setState(() {
+        _success = false;
+        _message = 'দুটি পাসওয়ার্ড এক নয়।';
+      });
+      return;
+    }
+
+    setState(() {
+      _loading = true;
+      _message = null;
+    });
+
+    try {
+      final response = await Supabase.instance.client.functions.invoke(
+        'admin-reset-password',
+        body: {'password': password},
+      );
+      final data = response.data;
+      if (response.status != 200 ||
+          data is! Map ||
+          data['success'] != true) {
+        final details = data is Map ? data['error'] : null;
+        throw Exception(details ?? 'পাসওয়ার্ড পরিবর্তন করা যায়নি।');
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _success = true;
+        _message = 'পাসওয়ার্ড পরিবর্তন হয়েছে। আপনার Web Login চালু থাকবে। এখন Android App-এ নতুন পাসওয়ার্ড ব্যবহার করুন।';
+        _passwordController.clear();
+        _confirmController.clear();
+      });
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _success = false;
+        _message = 'সমস্যা: ${e.details ?? e.reasonPhrase ?? 'Function error'}';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _success = false;
+        _message = 'সমস্যা: $e';
+      });
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(22),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.lock_reset_rounded, size: 42, color: Color(0xFF087F8C)),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Admin Password পরিবর্তন',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'আপনার বর্তমান সক্রিয় Admin Login যাচাই করে নতুন পাসওয়ার্ড সেট হবে। পুরোনো পাসওয়ার্ড প্রয়োজন নেই।',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  TextField(
+                    controller: _passwordController,
+                    obscureText: _hidePassword,
+                    decoration: InputDecoration(
+                      labelText: 'নতুন পাসওয়ার্ড',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _hidePassword = !_hidePassword),
+                        icon: Icon(_hidePassword ? Icons.visibility : Icons.visibility_off),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _confirmController,
+                    obscureText: _hideConfirm,
+                    decoration: InputDecoration(
+                      labelText: 'নতুন পাসওয়ার্ড নিশ্চিত করুন',
+                      border: const OutlineInputBorder(),
+                      suffixIcon: IconButton(
+                        onPressed: () => setState(() => _hideConfirm = !_hideConfirm),
+                        icon: Icon(_hideConfirm ? Icons.visibility : Icons.visibility_off),
+                      ),
+                    ),
+                  ),
+                  if (_message != null) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      _message!,
+                      style: TextStyle(
+                        color: _success ? Colors.green.shade700 : Colors.red,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  FilledButton(
+                    onPressed: _loading ? null : _changePassword,
+                    child: _loading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('নতুন পাসওয়ার্ড সেট করুন'),
+                  ),
+                ],
               ),
             ),
           ),
