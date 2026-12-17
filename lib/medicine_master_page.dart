@@ -281,7 +281,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     'strength': controllers['strength']!.text.trim().isEmpty ? null : controllers['strength']!.text.trim(),
                     'dosage_form': controllers['dosage_form']!.text.trim().isEmpty ? null : controllers['dosage_form']!.text.trim(),
                     'use_for': controllers['use_for']!.text.trim().isEmpty ? null : controllers['use_for']!.text.trim(),
-                    'description': controllers['description']!.text.trim().isEmpty ? null : controllers['description']!.text.trim(),
+                    'description': controllers['description']!.text.trim().isEmpty ? null : controllers['description']!.text.trim().replaceAll(RegExp(r'জেনেরিক নাম\\s*:-'), 'Generic Name :-'),
                     'unit_mrp': num.tryParse(controllers['unit_mrp']!.text.trim()),
                     'pack_mrp': num.tryParse(controllers['pack_mrp']!.text.trim()),
                     'source_name': sourceName.isEmpty ? null : sourceName,
