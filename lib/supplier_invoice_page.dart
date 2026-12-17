@@ -144,11 +144,11 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         if (path == null || path.isEmpty) continue;
         final text = await readInvoiceText(path);
         if (text.trim().isNotEmpty) {
-          recognized.add('--- ${file.name} ---\\n${text.trim()}');
+          recognized.add('--- ${file.name} ---\n${text.trim()}');
         }
       }
       if (!mounted) return;
-      final fullText = recognized.join('\\n\\n');
+      final fullText = recognized.join('\n\n');
       if (fullText.trim().isEmpty) {
         setState(() => _busy = false);
         _showUploadMessage('ছবি থেকে লেখা পড়া যায়নি। পরিষ্কার ও সোজা ছবি দিয়ে আবার চেষ্টা করুন।');
@@ -197,21 +197,21 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
 
   void _applyRecognizedInvoiceText(String text) {
     final supplierMatch = RegExp(
-      r'(?:supplier|vendor|company name|party name)\\s*[:\\-]\\s*(.+)',
+      r'(?:supplier|vendor|company name|party name)\s*[:\-]\s*(.+)',
       caseSensitive: false,
     ).firstMatch(text);
     final invoiceMatch = RegExp(
-      r'(?:invoice|inv)\\s*(?:no\\.?|number|#)\\s*[:#\\-]?\\s*([A-Z0-9\\-/]+)',
+      r'(?:invoice|inv)\s*(?:no\.?|number|#)\s*[:#\-]?\s*([A-Z0-9\-/]+)',
       caseSensitive: false,
     ).firstMatch(text);
     final payableMatch = RegExp(
-      r'(?:company\\s*payable|net\\s*payable|amount\\s*payable|grand\\s*total|invoice\\s*total)\\s*[:\\-]?\\s*(?:bdt|tk\\.?|৳)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)',
+      r'(?:company\s*payable|net\s*payable|amount\s*payable|grand\s*total|invoice\s*total)\s*[:\-]?\s*(?:bdt|tk\.?|৳)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
       caseSensitive: false,
     ).firstMatch(text);
 
     final detectedLines = <_InvoiceLine>[];
     final rowPattern = RegExp(
-      r'^(.+?)\\s+(\\d+)\\s+([0-9,]+(?:\\.[0-9]{1,2})?)\\s+([0-9,]+(?:\\.[0-9]{1,2})?)
+      r'^(.+?)\s+(\d+)\s+([0-9,]+(?:\.[0-9]{1,2})?)\s+([0-9,]+(?:\.[0-9]{1,2})?)
 
   Widget _invoiceUploadBox() {
     return Container(
