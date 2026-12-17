@@ -320,6 +320,123 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
 
 
 
+
+  Future<void> _manageCompanyProfile(Map<String, dynamic> company) async {
+    if (!_isAdmin) return;
+    final db = Supabase.instance.client;
+    Map<String, dynamic>? profile;
+    try {
+      profile = await db.from('pharma_company_profiles')
+          .select()
+          .eq('company_id', company['id'])
+          .maybeSingle();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('কোম্পানির প্রোফাইল লোড হয়নি: ${e.toString()}')));
+      return;
+    }
+    final fields = <String, TextEditingController>{
+      'overview': TextEditingController(text: profile?['overview']?.toString() ?? ''),
+      'founded_year': TextEditingController(text: profile?['founded_year']?.toString() ?? ''),
+      'headquarters': TextEditingController(text: profile?['headquarters']?.toString() ?? ''),
+      'website': TextEditingController(text: profile?['website']?.toString() ?? ''),
+      'contact_info': TextEditingController(text: profile?['contact_info']?.toString() ?? ''),
+      'product_categories': TextEditingController(text: (profile?['product_categories'] is List
+          ? (profile!['product_categories'] as List).join('\\n') : '')),
+      'product_counts': TextEditingController(text: profile?['product_counts']?.toString() ?? ''),
+      'catalog_url': TextEditingController(text: profile?['catalog_url']?.toString() ?? ''),
+      'source_name': TextEditingController(text: profile?['source_name']?.toString() ?? ''),
+      'source_url': TextEditingController(text: profile?['source_url']?.toString() ?? ''),
+    };
+    bool published = profile?['is_published'] == true;
+    bool saving = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refresh) => AlertDialog(
+          title: Text('${company['name']} — কোম্পানির তথ্য'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final entry in fields.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: TextField(
+                    controller: entry.value,
+                    maxLines: ['overview', 'contact_info', 'product_categories', 'product_counts'].contains(entry.key) ? 3 : 1,
+                    keyboardType: entry.key == 'founded_year' ? TextInputType.number : TextInputType.text,
+                    decoration: InputDecoration(
+                      labelText: {
+                        'overview': 'কোম্পানির পরিচিতি',
+                        'founded_year': 'প্রতিষ্ঠার বছর',
+                        'headquarters': 'প্রধান কার্যালয়',
+                        'website': 'অফিসিয়াল ওয়েবসাইট',
+                        'contact_info': 'যোগাযোগের তথ্য',
+                        'product_categories': 'পণ্যের বিভাগ (প্রতি লাইনে একটি)',
+                        'product_counts': 'বিভাগভিত্তিক পণ্যের সংখ্যা (প্রতি লাইনে লিখুন)',
+                        'catalog_url': 'পণ্য ক্যাটালগ PDF / URL',
+                        'source_name': 'তথ্যের উৎসের নাম',
+                        'source_url': 'তথ্যের উৎসের URL',
+                      }[entry.key],
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: published,
+                onChanged: (value) => refresh(() => published = value),
+                title: const Text('Visitor-দের জন্য প্রকাশ করুন'),
+                subtitle: const Text('প্রকাশিত না করলে Visitor এই তথ্য দেখতে পাবে না।'),
+              ),
+            ])),
+          ),
+          actions: [
+            TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext), child: const Text('বাতিল')),
+            FilledButton(
+              onPressed: saving ? null : () async {
+                final yearText = fields['founded_year']!.text.trim();
+                final sourceUrl = fields['source_url']!.text.trim();
+                if (published && sourceUrl.isNotEmpty && !sourceUrl.startsWith('https://')) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('তথ্যের উৎসের URL অবশ্যই https:// দিয়ে শুরু হতে হবে।')));
+                  return;
+                }
+                refresh(() => saving = true);
+                try {
+                  await db.from('pharma_company_profiles').upsert({
+                    'company_id': company['id'],
+                    'overview': fields['overview']!.text.trim().isEmpty ? null : fields['overview']!.text.trim(),
+                    'founded_year': int.tryParse(yearText),
+                    'headquarters': fields['headquarters']!.text.trim().isEmpty ? null : fields['headquarters']!.text.trim(),
+                    'website': fields['website']!.text.trim().isEmpty ? null : fields['website']!.text.trim(),
+                    'contact_info': fields['contact_info']!.text.trim().isEmpty ? null : fields['contact_info']!.text.trim(),
+                    'product_categories': fields['product_categories']!.text.split('\\n').map((v) => v.trim()).where((v) => v.isNotEmpty).toList(),
+                    'product_counts': fields['product_counts']!.text.trim().isEmpty ? null : fields['product_counts']!.text.trim(),
+                    'catalog_url': fields['catalog_url']!.text.trim().isEmpty ? null : fields['catalog_url']!.text.trim(),
+                    'source_name': fields['source_name']!.text.trim().isEmpty ? null : fields['source_name']!.text.trim(),
+                    'source_url': sourceUrl.isEmpty ? null : sourceUrl,
+                    'is_published': published,
+                    'updated_at': DateTime.now().toUtc().toIso8601String(),
+                  }, onConflict: 'company_id');
+                  if (dialogContext.mounted) Navigator.pop(dialogContext);
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('কোম্পানির প্রোফাইল সংরক্ষণ হয়েছে।')));
+                } catch (e) {
+                  refresh(() => saving = false);
+                  if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('সংরক্ষণ হয়নি: ${e.toString()}')));
+                }
+              },
+              child: saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('সংরক্ষণ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final controller in fields.values) { controller.dispose(); }
+  }
+
   Future<void> _manageCompanies() async {
     if (!_isAdmin) return;
     Future<List<Map<String, dynamic>>> loadRows() async {
@@ -421,6 +538,11 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     subtitle: Text(item['is_active'] == true ? 'Web-এ সক্রিয়' : 'Web-এ লুকানো',
                       style: const TextStyle(fontSize: 10)),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: 'কোম্পানির বিস্তারিত তথ্য',
+                        onPressed: () => _manageCompanyProfile(item),
+                        icon: const Icon(Icons.article_outlined, size: 19),
+                      ),
                       Switch(
                         value: item['is_active'] == true,
                         onChanged: (value) async {
