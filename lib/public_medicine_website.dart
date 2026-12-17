@@ -24,6 +24,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   int _catalogOffset = 0;
   int _catalogRequest = 0;
   String? _companyFilter;
+  bool _profileLoading = false;
 
   @override
   void initState() {
@@ -119,6 +120,79 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       _error = null;
     });
     _loadCatalog(reset: true);
+  }
+
+
+  Future<void> _showCompanyProfile(Map<String, dynamic> company) async {
+    if (_profileLoading) return;
+    setState(() => _profileLoading = true);
+    Map<String, dynamic>? profile;
+    try {
+      profile = await Supabase.instance.client
+          .from('pharma_company_profiles')
+          .select('overview,founded_year,headquarters,website,contact_info,product_categories,product_counts,catalog_url,source_name,source_url')
+          .eq('company_id', company['id'])
+          .eq('is_published', true)
+          .maybeSingle();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('কোম্পানির তথ্য এখন পাওয়া যাচ্ছে না। পরে আবার চেষ্টা করুন।')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _profileLoading = false);
+    }
+    if (!mounted) return;
+    final categories = profile?['product_categories'] is List
+        ? List<String>.from(profile!['product_categories'])
+        : <String>[];
+    final name = _v(company['name']);
+    Widget info(String label, dynamic value) {
+      final valueText = _v(value);
+      if (valueText.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 3),
+          SelectableText(valueText, style: const TextStyle(color: navy, fontSize: 13, height: 1.5)),
+        ]),
+      );
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(name, style: const TextStyle(color: navy, fontWeight: FontWeight.w900)),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: profile == null
+              ? const Text('এই কোম্পানির বিস্তারিত তথ্য এখনো প্রকাশ করা হয়নি। তথ্য যুক্ত হলে এখানে দেখা যাবে।')
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  info('কোম্পানির পরিচিতি', profile['overview']),
+                  info('প্রতিষ্ঠার বছর', profile['founded_year']),
+                  info('প্রধান কার্যালয়', profile['headquarters']),
+                  info('ওয়েবসাইট', profile['website']),
+                  info('যোগাযোগ', profile['contact_info']),
+                  if (categories.isNotEmpty) ...[
+                    const Text('পণ্যের বিভাগ', style: TextStyle(color: navy, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 7, runSpacing: 7, children: categories.map((item) =>
+                      Chip(label: Text(item), visualDensity: VisualDensity.compact)).toList()),
+                    const SizedBox(height: 12),
+                  ],
+                  info('বিভাগভিত্তিক পণ্যের সংখ্যা', profile['product_counts']),
+                  info('পণ্য ক্যাটালগ', profile['catalog_url']),
+                  info('তথ্যের উৎস', profile['source_name']),
+                  info('উৎসের লিংক', profile['source_url']),
+                ]),
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('বন্ধ করুন'))],
+      ),
+    );
   }
 
   Widget _companyCard(Map<String, dynamic> company, int index) {
@@ -525,7 +599,20 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                   Text(_companyFilter == null ? 'সব যাচাইকৃত ও সক্রিয় ওষুধ' : 'প্রতিষ্ঠানের যাচাইকৃত ও সক্রিয় ওষুধ',
                     style: const TextStyle(color: muted, fontSize: 11)),
                 ])),
-                if (_companyFilter != null) TextButton(onPressed: _showAllProducts, child: const Text('সব ওষুধ দেখুন')),
+                if (_companyFilter != null) ...[
+                  OutlinedButton.icon(
+                    onPressed: _profileLoading ? null : () {
+                      final company = _companies.firstWhere(
+                        (item) => item['id'].toString() == _companyFilter,
+                        orElse: () => <String, dynamic>{'id': _companyFilter, 'name': 'কোম্পানি'},
+                      );
+                      _showCompanyProfile(company);
+                    },
+                    icon: const Icon(Icons.info_outline_rounded, size: 17),
+                    label: const Text('কোম্পানি সম্পর্কে জানুন'),
+                  ),
+                  TextButton(onPressed: _showAllProducts, child: const Text('সব ওষুধ দেখুন')),
+                ],
               ]))))),
           if (_catalog.isEmpty && _catalogLoading)
             const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: teal))))
