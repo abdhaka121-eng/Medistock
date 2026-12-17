@@ -199,13 +199,14 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                         .select('id').ilike('name', companyName).maybeSingle();
                     if (existing != null) {
                       companyId = existing['id'].toString();
-                      await db.from('pharma_companies').update({
+                      final companyUpdate = <String, dynamic>{
                         'is_active': true,
-                        'verified_at': verified ? now : null,
-                        'source_name': sourceName.isEmpty ? null : sourceName,
-                        'source_url': sourceUrl.isEmpty ? null : sourceUrl,
                         'updated_at': now,
-                      }).eq('id', companyId);
+                      };
+                      if (verified) companyUpdate['verified_at'] = now;
+                      if (sourceName.isNotEmpty) companyUpdate['source_name'] = sourceName;
+                      if (sourceUrl.isNotEmpty) companyUpdate['source_url'] = sourceUrl;
+                      await db.from('pharma_companies').update(companyUpdate).eq('id', companyId);
                     } else {
                       final created = await db.from('pharma_companies').insert({
                         'name': companyName,
