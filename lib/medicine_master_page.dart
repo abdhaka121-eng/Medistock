@@ -36,7 +36,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
           .from('medicine_master')
           .select('id, brand_name, generic_name, strength, dosage_form, '
               'registration_number, pack_label, units_per_pack, unit_mrp, '
-              'pack_mrp, description, therapeutic_system, '
+              'pack_mrp, description, therapeutic_system, use_for, barcode, '
               'pharma_companies(name)');
 
       if (_mode == 'brand') {
@@ -286,6 +286,22 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     style: const TextStyle(
                         fontSize: 11, color: Color(0xFF627D98))),
               ),
+            if ((row['use_for'] ?? '').toString().trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _detail('ব্যবহার / প্রয়োগ', row['use_for'].toString()),
+            ],
+            if ((row['description'] ?? '').toString().trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _detail('বিবরণ', row['description'].toString()),
+            ],
+            if ((row['therapeutic_system'] ?? '').toString().trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _detail('ওষুধের ধরন', row['therapeutic_system'].toString()),
+            ],
+            if ((row['barcode'] ?? '').toString().trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _detail('বারকোড', row['barcode'].toString()),
+            ],
             const SizedBox(height: 9),
             const Align(
               alignment: Alignment.centerRight,
@@ -297,6 +313,21 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _detail(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 11, color: Color(0xFF627D98))),
+        const SizedBox(height: 2),
+        Text(value,
+            style: const TextStyle(
+                fontSize: 13, color: Color(0xFF334E68), height: 1.4)),
+      ],
     );
   }
 
