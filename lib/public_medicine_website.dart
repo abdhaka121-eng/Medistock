@@ -29,6 +29,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   List<Map<String, dynamic>> _variants = [];
   bool _variantsLoading = false;
   int _variantRequest = 0;
+  bool _englishDetails = false;
 
   @override
   void initState() {
