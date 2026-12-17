@@ -383,7 +383,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   String _medicineFamilyKey(Map<String, dynamic> item) {
     final brand = _v(item['brand_name']).trim().toLowerCase();
     if (brand.isEmpty) return '';
-    return brand.split(RegExp(r'\\s+')).first.replaceAll(RegExp(r'[^a-z0-9]'), '');
+    return brand.split(RegExp(r'\s+')).first.replaceAll(RegExp(r'[^a-z0-9]'), '');
   }
 
   Future<void> _loadMedicineVariants(Map<String, dynamic> item) async {
