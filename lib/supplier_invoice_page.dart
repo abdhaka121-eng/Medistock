@@ -7,6 +7,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:screenshot/screenshot.dart';
 
 import 'package:file_saver/file_saver.dart';
+import 'package:share_plus/share_plus.dart';
 
 import 'supplier_invoice_totals.dart';
 
@@ -93,7 +94,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
 
   void _refresh() => setState(() => _error = null);
 
-  Future<void> _exportPdf() async {
+  Future<void> _exportPdf({bool share = false}) async {
     final totals = _totals;
     if (totals == null) {
       setState(() => _error = 'সকল পণ্যের নাম, পরিমাণ, TP এবং Company Payable সঠিকভাবে দিন।');
@@ -139,16 +140,25 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           ),
         ),
       );
-      await FileSaver.instance.saveToDownloads(
-        name: 'medistock_invoice',
-        bytes: await doc.save(),
-        fileExtension: 'pdf',
-        mimeType: MimeType.pdf,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('PDF ডাউনলোড শুরু হয়েছে।')),
+      final pdfBytes = await doc.save();
+      if (share) {
+        await Share.shareXFiles(
+          [XFile.fromData(pdfBytes, mimeType: 'application/pdf', name: 'medistock_invoice.pdf')],
+          subject: 'MediStock Supplier Invoice',
+          text: 'Supplier Invoice',
         );
+      } else {
+        await FileSaver.instance.saveToDownloads(
+          name: 'medistock_invoice',
+          bytes: pdfBytes,
+          fileExtension: 'pdf',
+          mimeType: MimeType.pdf,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('PDF ডাউনলোড শুরু হয়েছে।')),
+          );
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = 'PDF তৈরি করা যায়নি: $e');
@@ -170,7 +180,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     );
   }
 
-  Future<void> _exportJpg() async {
+  Future<void> _exportJpg({bool share = false}) async {
     final totals = _totals;
     if (totals == null) {
       setState(() => _error = 'JPG তৈরির আগে ইনভয়েসের সব তথ্য সঠিকভাবে পূরণ করুন।');
@@ -191,16 +201,24 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       final decoded = img.decodeImage(pngBytes);
       if (decoded == null) throw Exception('ইনভয়েস ছবিটি পড়া যায়নি।');
       final jpgBytes = Uint8List.fromList(img.encodeJpg(decoded, quality: 92));
-      await FileSaver.instance.saveToDownloads(
-        name: 'medistock_invoice',
-        bytes: jpgBytes,
-        fileExtension: 'jpg',
-        mimeType: MimeType.jpeg,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('JPG ডাউনলোড শুরু হয়েছে।')),
+      if (share) {
+        await Share.shareXFiles(
+          [XFile.fromData(jpgBytes, mimeType: 'image/jpeg', name: 'medistock_invoice.jpg')],
+          subject: 'MediStock Supplier Invoice',
+          text: 'Supplier Invoice',
         );
+      } else {
+        await FileSaver.instance.saveToDownloads(
+          name: 'medistock_invoice',
+          bytes: jpgBytes,
+          fileExtension: 'jpg',
+          mimeType: MimeType.jpeg,
+        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('JPG ডাউনলোড শুরু হয়েছে।')),
+          );
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = 'JPG তৈরি করা যায়নি: $e');
@@ -343,6 +361,16 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               onPressed: _busy ? null : _exportJpg,
               icon: const Icon(Icons.image_outlined),
               label: const Text('JPG ডাউনলোড'),
+            ),
+            FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _exportPdf(share: true),
+              icon: const Icon(Icons.share),
+              label: const Text('PDF WhatsApp-এ শেয়ার'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : () => _exportJpg(share: true),
+              icon: const Icon(Icons.share_outlined),
+              label: const Text('JPG WhatsApp-এ শেয়ার'),
             ),
           ]),
           if (_busy) const Padding(
