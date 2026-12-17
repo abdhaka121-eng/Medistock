@@ -342,7 +342,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       'website': TextEditingController(text: profile?['website']?.toString() ?? ''),
       'contact_info': TextEditingController(text: profile?['contact_info']?.toString() ?? ''),
       'product_categories': TextEditingController(text: (profile?['product_categories'] is List
-          ? (profile!['product_categories'] as List).join('\\n') : '')),
+          ? (profile!['product_categories'] as List).join('\n') : '')),
       'product_counts': TextEditingController(text: profile?['product_counts']?.toString() ?? ''),
       'catalog_url': TextEditingController(text: profile?['catalog_url']?.toString() ?? ''),
       'source_name': TextEditingController(text: profile?['source_name']?.toString() ?? ''),
@@ -411,7 +411,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     'headquarters': fields['headquarters']!.text.trim().isEmpty ? null : fields['headquarters']!.text.trim(),
                     'website': fields['website']!.text.trim().isEmpty ? null : fields['website']!.text.trim(),
                     'contact_info': fields['contact_info']!.text.trim().isEmpty ? null : fields['contact_info']!.text.trim(),
-                    'product_categories': fields['product_categories']!.text.split('\\n').map((v) => v.trim()).where((v) => v.isNotEmpty).toList(),
+                    'product_categories': fields['product_categories']!.text.split('\n').map((v) => v.trim()).where((v) => v.isNotEmpty).toList(),
                     'product_counts': fields['product_counts']!.text.trim().isEmpty ? null : fields['product_counts']!.text.trim(),
                     'catalog_url': fields['catalog_url']!.text.trim().isEmpty ? null : fields['catalog_url']!.text.trim(),
                     'source_name': fields['source_name']!.text.trim().isEmpty ? null : fields['source_name']!.text.trim(),
