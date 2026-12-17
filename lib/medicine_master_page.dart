@@ -198,7 +198,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                         decoration: InputDecoration(
                           labelText: {
                             'brand_name': 'Brand Name *',
-                            'generic_name': 'Generic Name',
+                            'generic_name': 'Generic Name *',
                             'strength': 'Strength',
                             'dosage_form': 'Dosage Form',
                             'company': 'প্রস্তুতকারক / কোম্পানি',
@@ -236,8 +236,13 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                 final sourceName = controllers['source_name']!.text.trim();
                 final sourceUrl = controllers['source_url']!.text.trim();
                 final companyName = controllers['company']!.text.trim();
+                final genericName = controllers['generic_name']!.text.trim();
                 if (brand.isEmpty) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Brand Name লিখুন।')));
+                  return;
+                }
+                if (genericName.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Generic Name অবশ্যই লিখুন।')));
                   return;
                 }
                 if (verified && (sourceName.isEmpty || !sourceUrl.startsWith('https://'))) {
@@ -277,7 +282,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                   final payload = <String, dynamic>{
                     'company_id': companyId,
                     'brand_name': brand,
-                    'generic_name': controllers['generic_name']!.text.trim().isEmpty ? null : controllers['generic_name']!.text.trim(),
+                    'generic_name': genericName,
                     'strength': controllers['strength']!.text.trim().isEmpty ? null : controllers['strength']!.text.trim(),
                     'dosage_form': controllers['dosage_form']!.text.trim().isEmpty ? null : controllers['dosage_form']!.text.trim(),
                     'use_for': controllers['use_for']!.text.trim().isEmpty ? null : controllers['use_for']!.text.trim(),
