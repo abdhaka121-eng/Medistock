@@ -736,14 +736,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             label: Text(_englishDetails ? 'বাংলা' : 'For English'),
             style: TextButton.styleFrom(foregroundColor: teal)),
         ]),
-        if (companyName.isNotEmpty)
-          infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
-            const Color(0xFFE5F6ED), Icons.factory_outlined),
-        if (_systemLabel(item['therapeutic_system']).isNotEmpty)
-          infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
-            const Color(0xFFE8F1FF), Icons.category_outlined),
-        if (companyName.isNotEmpty || _systemLabel(item['therapeutic_system']).isNotEmpty)
-          const SizedBox(height: 8),
         Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
@@ -775,6 +767,14 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               packSize.isEmpty ? 'তথ্য নেই' : packSize, const Color(0xFFF2ECFF))),
           ]);
         }),
+        if (companyName.isNotEmpty)
+          infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
+            const Color(0xFFE5F6ED), Icons.factory_outlined),
+        if (_systemLabel(item['therapeutic_system']).isNotEmpty)
+          infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
+            const Color(0xFFE8F1FF), Icons.category_outlined),
+        if (companyName.isNotEmpty || _systemLabel(item['therapeutic_system']).isNotEmpty)
+          const SizedBox(height: 8),
         _medicineVariants(),
         const SizedBox(height: 8),
         _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number'],
