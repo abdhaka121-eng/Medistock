@@ -748,7 +748,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                   _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
                 ],
                 const SizedBox(height: 8),
-                _priceLine('বক্স', item['pack_mrp']),
+                _priceLine('বক্স মূল্য', item['pack_mrp']),
               ]),
             ]),
             const SizedBox(height: 16),
@@ -756,7 +756,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             if (packSize.isNotEmpty) Padding(
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(children: [
-                Text(detailLabel('প্যাক সাইজ', 'Pack Size'), style: const TextStyle(color: muted, fontSize: 13)),
+                Text(detailLabel('(বক্স সাইজ)', '(Box Size)'), style: const TextStyle(color: muted, fontSize: 13)),
                 const Spacer(),
                 Text(packSize, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
               ]),
