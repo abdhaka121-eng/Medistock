@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
 import 'medicine_master_page.dart';
 import 'user_management_page.dart';
+import 'pharmaceutical_vat_calculator.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -290,6 +291,8 @@ class _DashboardPageState extends State<DashboardPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const PharmaceuticalVatCalculator(),
+          const SizedBox(height: 20),
           const Text(
             'স্বাগতম, Admin',
             style: TextStyle(
