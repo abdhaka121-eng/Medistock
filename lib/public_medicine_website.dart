@@ -401,7 +401,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     try {
       final rows = await Supabase.instance.client
           .from('medicine_master')
-          .select('id,company_id,brand_name,generic_name,strength,dosage_form,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,verified_at,pharma_companies(name)')
+          .select('id,company_id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
           .eq('company_id', companyId)
           .eq('generic_name', generic)
           .eq('is_active', true)
