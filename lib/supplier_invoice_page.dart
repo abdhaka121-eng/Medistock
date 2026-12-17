@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -167,7 +168,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     }
     setState(() => _busy = true);
     try {
-      final imageBytes = await _screenshot.captureFromWidget(
+      final pngBytes = await _screenshot.captureFromWidget(
         InheritedTheme.captureAll(
           context,
           Material(
@@ -177,8 +178,11 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         ),
         pixelRatio: 2,
       );
+      final decoded = img.decodeImage(pngBytes);
+      if (decoded == null) throw Exception('ইনভয়েস ছবিটি পড়া যায়নি।');
+      final jpgBytes = Uint8List.fromList(img.encodeJpg(decoded, quality: 92));
       await Share.shareXFiles([
-        XFile.fromData(Uint8List.fromList(imageBytes), mimeType: 'image/jpeg', name: 'medistock_invoice.jpg'),
+        XFile.fromData(jpgBytes, mimeType: 'image/jpeg', name: 'medistock_invoice.jpg'),
       ], text: 'MediStock Supplier Invoice');
     } catch (e) {
       if (mounted) setState(() => _error = 'JPG তৈরি করা যায়নি: $e');
