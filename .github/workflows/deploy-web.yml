@@ -55,7 +55,7 @@ jobs:
             };
           </script>
           """
-              html = html.replace("</head>", scripts + "\\n</head>")
+              html = html.replace("</head>", scripts + "\n</head>")
               path.write_text(html)
           PY
 
