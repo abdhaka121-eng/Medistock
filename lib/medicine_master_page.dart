@@ -398,8 +398,8 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
               onPressed: saving ? null : () async {
                 final yearText = fields['founded_year']!.text.trim();
                 final sourceUrl = fields['source_url']!.text.trim();
-                if (published && sourceUrl.isNotEmpty && !sourceUrl.startsWith('https://')) {
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('তথ্যের উৎসের URL অবশ্যই https:// দিয়ে শুরু হতে হবে।')));
+                if (published && (fields['source_name']!.text.trim().isEmpty || !sourceUrl.startsWith('https://'))) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('প্রকাশের আগে তথ্যের উৎসের নাম ও HTTPS URL দিতে হবে।')));
                   return;
                 }
                 refresh(() => saving = true);
