@@ -411,6 +411,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         _detailRow('ওষুধের ধরন', item['dosage_form']),
         _detailRow('ঔষধের শ্রেণি', _systemLabel(item['therapeutic_system'])),
         _detailRow('নিবন্ধন নম্বর (DAR)', item['registration_number']),
+        _detailRow('তথ্যের উৎস', item['source_name']),
         _detailRow('প্রস্তুতকারক প্রতিষ্ঠান', companyName),
         _detailRow('ব্যবহার', item['use_for']),
         _detailRow('বিবরণ', item['description']),
