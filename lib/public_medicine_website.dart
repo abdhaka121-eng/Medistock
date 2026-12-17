@@ -435,48 +435,70 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   Widget _medicineVariants() {
     if (_variantsLoading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 14),
+        padding: EdgeInsets.symmetric(vertical: 10),
         child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: teal)),
       );
     }
     if (_variants.isEmpty) return const SizedBox.shrink();
     return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      padding: const EdgeInsets.only(top: 10, bottom: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('একই ওষুধের অন্যান্য ভেরিয়েন্ট',
-          style: TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 9),
-        ..._variants.map((variant) => Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFF5FAFA),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFFDCEBEC)),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => _openMedicine(variant),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-              child: Row(children: [
-                const Icon(Icons.medication_outlined, color: teal, size: 20),
-                const SizedBox(width: 10),
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(_v(variant['brand_name']),
-                    style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 3),
-                  Text([
-                    _v(variant['strength']),
-                    _v(variant['dosage_form']),
-                    _v(variant['pack_label']),
-                  ].where((part) => part.isNotEmpty).join(' • '),
-                    style: const TextStyle(color: muted, fontSize: 10)),
-                ])),
-                const Icon(Icons.chevron_right_rounded, color: teal, size: 19),
-              ]),
-            ),
-          ),
-        )),
+        const Text('একই নামের অন্যান্য মাত্রা',
+          style: TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 7),
+        LayoutBuilder(builder: (context, constraints) {
+          final tileWidth = (constraints.maxWidth - 8) / 2;
+          const colors = [
+            Color(0xFFE7F4FF),
+            Color(0xFFFFF0E4),
+            Color(0xFFE9F7EF),
+            Color(0xFFF1EBFF),
+          ];
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (var i = 0; i < _variants.length; i++)
+                SizedBox(
+                  width: tileWidth,
+                  child: Material(
+                    color: colors[i % colors.length],
+                    borderRadius: BorderRadius.circular(9),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(9),
+                      onTap: () => _openMedicine(_variants[i]),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+                        child: Row(children: [
+                          const Icon(Icons.medication_outlined, color: teal, size: 16),
+                          const SizedBox(width: 6),
+                          Expanded(child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_v(_variants[i]['strength']).isEmpty
+                                  ? _v(_variants[i]['brand_name'])
+                                  : _v(_variants[i]['strength']),
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
+                              const SizedBox(height: 2),
+                              Text([
+                                _v(_variants[i]['brand_name']),
+                                _v(_variants[i]['dosage_form']),
+                              ].where((part) => part.isNotEmpty).join(' • '),
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: muted, fontSize: 9, fontWeight: FontWeight.w600)),
+                            ],
+                          )),
+                          const Icon(Icons.chevron_right_rounded, color: teal, size: 16),
+                        ]),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          );
+        }),
       ]),
     );
   }
@@ -767,6 +789,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               packSize.isEmpty ? 'তথ্য নেই' : packSize, const Color(0xFFF2ECFF))),
           ]);
         }),
+        _medicineVariants(),
         if (companyName.isNotEmpty)
           infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
             const Color(0xFFE5F6ED), Icons.factory_outlined),
@@ -775,7 +798,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             const Color(0xFFE8F1FF), Icons.category_outlined),
         if (companyName.isNotEmpty || _systemLabel(item['therapeutic_system']).isNotEmpty)
           const SizedBox(height: 8),
-        _medicineVariants(),
         const SizedBox(height: 8),
         _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number'],
           background: const Color(0xFFFFF4E5)),
