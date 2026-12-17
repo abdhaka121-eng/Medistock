@@ -264,11 +264,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             Text([_v(item['strength']), _v(item['dosage_form'])].where((x) => x.isNotEmpty).join(' • '),
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Color(0xFF8295A0), fontSize: 10)),
-          if (companyName.isNotEmpty) ...[
-            const SizedBox(height: 7),
-            Text(companyName, maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: teal, fontSize: 10, fontWeight: FontWeight.w700)),
-          ],
           const SizedBox(height: 9),
           Row(children: [
             const Text('খুচরা মূল্য', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
@@ -391,7 +386,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   Widget _suggestion(Map<String, dynamic> item) {
     final company = item['pharma_companies'];
     final companyName = company is Map ? _v(company['name']) : '';
-    final meta = [ _v(item['strength']), _v(item['dosage_form']), companyName ].where((e) => e.isNotEmpty).join(' • ');
+    final meta = [ _v(item['strength']), _v(item['dosage_form']) ].where((e) => e.isNotEmpty).join(' • ');
     return Material(
       color: Colors.white,
       child: InkWell(
