@@ -1018,7 +1018,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     return Material(
       color: Colors.white,
       child: InkWell(
-        onTap: () { setState(() { _selected = item; _results = []; _error = null; }); FocusScope.of(context).unfocus(); },
+        onTap: () => _openMedicine(item),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
           child: Row(children: [
