@@ -70,7 +70,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     try {
       var query = Supabase.instance.client
           .from('medicine_master')
-          .select('id,company_id,brand_name,generic_name,strength,dosage_form,unit_mrp,pack_mrp,pack_label,pharma_companies(name)')
+          .select('id,company_id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,pharma_companies(name,source_url)')
           .eq('is_active', true)
           .eq('data_status', 'verified')
           .not('verified_at', 'is', null);
