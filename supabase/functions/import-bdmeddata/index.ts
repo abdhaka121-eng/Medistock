@@ -112,21 +112,24 @@ Deno.serve(async (req: Request) => {
         ? value(row, "Generic Name", "generic_name", "Generic")
         : value(row, "Generic Name and Strength", "Generic Name", "generic_name", "Generic");
       const strength = requested === "allopathic" ? value(row, "Strength", "strength") : "";
-      const form = value(row, "Dosage Description", "Dosage Form", "Dosage", "dosage_form");
+      const form = value(row, "Dosage Description", "Dosages", "Dosage Form", "Dosage", "dosage_form");
       const price = requested === "allopathic"
-        ? priceValue(value(row, "Retail Price (TK.)", "Retail Price", "retail_price")) : null;
+        ? priceValue(value(row, "Retail Price(TK.)", "Retail Price (TK.)", "Retail Price", "retail_price")) : null;
       const useFor = value(row, "Use for", "Drug Product Category", "use_for");
       const companyId = companyMap.get(norm(companyName)) ?? null;
       const serial = value(row, "SL", "sl", "Serial");
+      const registration = value(row, "DAR", "DAR Number", "registration_number");
       const fallbackKey = [norm(companyName), norm(brand), norm(generic), norm(strength), norm(form)].join("|").slice(0, 500);
-      const sourceKey = serial
-        ? `bdmeddata|${system}|${serial}`
-        : `bdmeddata|${system}|${fallbackKey}`;
+      const sourceKey = registration
+        ? `bdmeddata|${system}|${registration}`
+        : serial
+          ? `bdmeddata|${system}|${serial}`
+          : `bdmeddata|${system}|${fallbackKey}`;
 
       payload.push({
         source_key: sourceKey, company_id: companyId, brand_name: brand,
         generic_name: generic || null, strength: strength || null, dosage_form: form || null,
-        pack_mrp: price, use_for: useFor || null, therapeutic_system: system,
+        registration_number: registration || null, pack_mrp: price, use_for: useFor || null, therapeutic_system: system,
         source_name: SOURCE_NAME, source_url: DATASET_DOI, source_updated_at: null,
         verified_at: now, data_status: "verified", is_active: true, updated_at: now,
       });
