@@ -472,6 +472,27 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final company = item['pharma_companies'];
     final companyName = company is Map ? _v(company['name']) : '';
     final meta = [ _v(item['strength']), _v(item['dosage_form']) ].where((e) => e.isNotEmpty).join(' • ');
+    String baseBrand(Map<String, dynamic> row) => _v(row['brand_name'])
+        .replaceAll(RegExp(r'\\b\\d+(?:\\.\\d+)?\\s*ml\\b', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\\s+'), ' ')
+        .trim()
+        .toLowerCase();
+    final currentBase = baseBrand(item);
+    final relatedSizes = _results
+        .where((row) => baseBrand(row) == currentBase &&
+            _v(row['strength']) == _v(item['strength']) &&
+            _v(row['dosage_form']).toLowerCase() == _v(item['dosage_form']).toLowerCase())
+        .map((row) {
+          final match = RegExp(r'(\\d+(?:\\.\\d+)?)\\s*ml\\b', caseSensitive: false)
+              .firstMatch(_v(row['brand_name']) + ' ' + _v(row['pack_label']));
+          return match?.group(1) == null ? '' : '${match!.group(1)} ml';
+        })
+        .where((size) => size.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort((a, b) => (double.tryParse(a.split(' ').first) ?? 0)
+          .compareTo(double.tryParse(b.split(' ').first) ?? 0));
+    final sizeText = relatedSizes.length > 1 ? 'Available pack: ${relatedSizes.join(' • ')}' : '';
     return Material(
       color: Colors.white,
       child: InkWell(
@@ -484,6 +505,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             const SizedBox(width: 13),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(_v(item['brand_name']), style: const TextStyle(fontWeight: FontWeight.w800, color: navy, fontSize: 15)),
+              if (sizeText.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3),
+                child: Text(sizeText, style: const TextStyle(color: teal, fontSize: 11, fontWeight: FontWeight.w700))),
               if (_v(item['generic_name']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3),
                 child: Text(_v(item['generic_name']), style: const TextStyle(color: muted, fontSize: 12))),
               if (meta.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 3),
