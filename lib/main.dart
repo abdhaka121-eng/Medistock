@@ -661,34 +661,17 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final client = Supabase.instance.client;
 
-      final response = await client.functions.invoke(
-        'mobile-login',
-        body: {
-          'phone': _normalizePhone(_phoneController.text),
-          'password': _passwordController.text,
-        },
+      // Supabase supports phone + password authentication directly.
+      // This stores the session on this device/browser and avoids
+      // forwarding a refresh token through a custom Edge Function.
+      await client.auth.signInWithPassword(
+        phone: _normalizePhone(_phoneController.text),
+        password: _passwordController.text,
       );
-
-      if (response.status != 200 || response.data is! Map) {
-        throw Exception('লগইন অনুরোধ ব্যর্থ হয়েছে।');
-      }
-
-      final result =
-          Map<String, dynamic>.from(response.data as Map);
-
-      final refreshToken = result['refresh_token'];
-
-      if (refreshToken == null ||
-          refreshToken.toString().isEmpty) {
-        throw Exception('লগইন সেশন পাওয়া যায়নি।');
-      }
-
-      await client.auth.setSession(refreshToken.toString());
-    } on FunctionException catch (e) {
+    } on AuthException catch (e) {
       if (mounted) {
         setState(() {
-          _error =
-              'লগইন ব্যর্থ: ${e.details ?? e.reasonPhrase ?? 'সার্ভার সমস্যা'}';
+          _error = 'লগইন ব্যর্থ: ${e.message}';
         });
       }
     } catch (e) {
