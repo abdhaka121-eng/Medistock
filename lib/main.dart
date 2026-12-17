@@ -663,13 +663,30 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final client = Supabase.instance.client;
 
-      // Supabase supports phone + password authentication directly.
-      // This stores the session on this device/browser and avoids
-      // forwarding a refresh token through a custom Edge Function.
-      await client.auth.signInWithPassword(
-        phone: _normalizePhone(_phoneController.text),
-        password: _passwordController.text,
+      // Phone Auth stays disabled. The Edge Function securely maps the
+      // mobile number to the account and verifies the password server-side.
+      final response = await client.functions.invoke(
+        'mobile-login',
+        body: {
+          'phone': _normalizePhone(_phoneController.text),
+          'password': _passwordController.text,
+        },
       );
+
+      if (response.status < 200 || response.status >= 300) {
+        final data = response.data;
+        final message = data is Map
+            ? (data['error'] ?? 'লগইন ব্যর্থ হয়েছে।').toString()
+            : 'লগইন ব্যর্থ হয়েছে।';
+        throw Exception(message);
+      }
+
+      final data = response.data;
+      if (data is! Map || data['refresh_token'] is! String) {
+        throw Exception('সার্ভার থেকে বৈধ লগইন সেশন পাওয়া যায়নি।');
+      }
+
+      await client.auth.setSession(data['refresh_token'] as String);
     } on AuthException catch (e) {
       if (mounted) {
         setState(() {
