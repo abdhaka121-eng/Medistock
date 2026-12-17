@@ -144,7 +144,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         if (path == null || path.isEmpty) continue;
         final text = await readInvoiceText(path);
         if (text.trim().isNotEmpty) {
-          recognized.add('--- ${file.name} ---\n${text.trim()}');
+          recognized.add('--- ' + file.name + ' ---\n' + text.trim());
         }
       }
       if (!mounted) return;
@@ -190,7 +190,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        _showUploadMessage('ছবি পড়া যায়নি: $e');
+        _showUploadMessage('ছবি পড়া যায়নি: ' + e.toString());
       }
     }
   }
@@ -211,7 +211,48 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
 
     final detectedLines = <_InvoiceLine>[];
     final rowPattern = RegExp(
-      r'^(.+?)\s+(\d+)\s+([0-9,]+(?:\.[0-9]{1,2})?)\s+([0-9,]+(?:\.[0-9]{1,2})?)
+      r'^(.+?)\s+(\d+)\s+([0-9,]+(?:\.[0-9]{1,2})?)\s+([0-9,]+(?:\.[0-9]{1,2})?)$',
+    );
+    for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty ||
+          RegExp(r'total|subtotal|payable|discount|vat|tax|invoice|amount',
+                  caseSensitive: false).hasMatch(line)) {
+        continue;
+      }
+      final match = rowPattern.firstMatch(line);
+      if (match == null) continue;
+      final name = match.group(1)!.trim();
+      final qty = int.tryParse(match.group(2)!);
+      final unitPaisa = _tryParsePaisa(match.group(3)!);
+      final totalPaisa = _tryParsePaisa(match.group(4)!);
+      if (name.isEmpty || qty == null || qty <= 0 ||
+          unitPaisa == null || totalPaisa == null) continue;
+      if ((qty * unitPaisa - totalPaisa).abs() > 1) continue;
+      final item = _InvoiceLine();
+      item.name.text = name;
+      item.quantity.text = qty.toString();
+      item.unitTp.text = SupplierInvoiceTotals.formatPaisa(unitPaisa);
+      detectedLines.add(item);
+    }
+
+    setState(() {
+      if (supplierMatch != null) _supplier.text = supplierMatch.group(1)!.trim();
+      if (invoiceMatch != null) _invoiceNumber.text = invoiceMatch.group(1)!.trim();
+      if (payableMatch != null) {
+        _companyPayable.text = payableMatch.group(1)!.replaceAll(',', '');
+      }
+      if (detectedLines.isNotEmpty) {
+        for (final line in _lines) {
+          line.dispose();
+        }
+        _lines
+          ..clear()
+          ..addAll(detectedLines);
+      }
+      _error = null;
+    });
+  }
 
   Widget _invoiceUploadBox() {
     return Container(
