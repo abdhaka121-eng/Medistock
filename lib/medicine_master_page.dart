@@ -64,7 +64,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     setState(() { _loading = true; _error = null; });
     try {
       dynamic q = Supabase.instance.client.from('medicine_master').select(
-        'id,brand_name,generic_name,strength,dosage_form,use_for,unit_mrp,pack_mrp,pharma_companies(name)');
+        'id,brand_name,generic_name,strength,dosage_form,use_for,description,unit_mrp,pack_mrp,source_name,source_url,data_status,verified_at,pharma_companies(name)');
       if (_mode == 'brand') {
         q = q.ilike('brand_name', '%' + term + '%');
       } else if (_mode == 'generic') {
