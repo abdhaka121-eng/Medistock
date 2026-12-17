@@ -104,6 +104,165 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     }
   }
 
+  Future<void> _editMedicine({Map<String, dynamic>? item}) async {
+    final controllers = <String, TextEditingController>{
+      'brand_name': TextEditingController(text: item?['brand_name']?.toString() ?? ''),
+      'generic_name': TextEditingController(text: item?['generic_name']?.toString() ?? ''),
+      'strength': TextEditingController(text: item?['strength']?.toString() ?? ''),
+      'dosage_form': TextEditingController(text: item?['dosage_form']?.toString() ?? ''),
+      'company': TextEditingController(text: (item?['pharma_companies'] is Map ? item?['pharma_companies']['name'] : '')?.toString() ?? ''),
+      'use_for': TextEditingController(text: item?['use_for']?.toString() ?? ''),
+      'description': TextEditingController(text: item?['description']?.toString() ?? ''),
+      'unit_mrp': TextEditingController(text: item?['unit_mrp']?.toString() ?? ''),
+      'pack_mrp': TextEditingController(text: item?['pack_mrp']?.toString() ?? ''),
+      'source_name': TextEditingController(text: item?['source_name']?.toString() ?? ''),
+      'source_url': TextEditingController(text: item?['source_url']?.toString() ?? ''),
+    };
+    bool verified = item?['data_status'] == 'verified';
+    bool saving = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refresh) => AlertDialog(
+          title: Text(item == null ? 'ওষুধের তথ্য যোগ করুন' : 'ওষুধের তথ্য সম্পাদনা'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final entry in controllers.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: TextField(
+                        controller: entry.value,
+                        keyboardType: ['unit_mrp', 'pack_mrp'].contains(entry.key)
+                            ? const TextInputType.numberWithOptions(decimal: true)
+                            : TextInputType.text,
+                        decoration: InputDecoration(
+                          labelText: {
+                            'brand_name': 'Brand Name *',
+                            'generic_name': 'Generic Name',
+                            'strength': 'Strength',
+                            'dosage_form': 'Dosage Form',
+                            'company': 'প্রস্তুতকারক / কোম্পানি',
+                            'use_for': 'ব্যবহার / Indication',
+                            'description': 'বিস্তারিত বিবরণ',
+                            'unit_mrp': 'প্রতি ইউনিটের MRP',
+                            'pack_mrp': 'প্যাকের MRP',
+                            'source_name': 'তথ্যসূত্রের নাম',
+                            'source_url': 'তথ্যসূত্রের URL (https://)',
+                          }[entry.key],
+                          border: const OutlineInputBorder(),
+                        ),
+                        maxLines: entry.key == 'description' ? 3 : 1,
+                      ),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: verified,
+                    onChanged: (value) => refresh(() => verified = value),
+                    title: const Text('যাচাই করে Public Website-এ প্রকাশ করুন'),
+                    subtitle: const Text('শুধু নির্ভরযোগ্য উৎস যাচাই করার পর চালু করুন।'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(dialogContext),
+              child: const Text('বাতিল'),
+            ),
+            FilledButton(
+              onPressed: saving ? null : () async {
+                final brand = controllers['brand_name']!.text.trim();
+                final sourceName = controllers['source_name']!.text.trim();
+                final sourceUrl = controllers['source_url']!.text.trim();
+                final companyName = controllers['company']!.text.trim();
+                if (brand.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Brand Name লিখুন।')));
+                  return;
+                }
+                if (verified && (sourceName.isEmpty || !sourceUrl.startsWith('https://'))) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Public-এ প্রকাশের আগে তথ্যসূত্রের নাম ও HTTPS URL দিন।')));
+                  return;
+                }
+                refresh(() => saving = true);
+                try {
+                  final db = Supabase.instance.client;
+                  final now = DateTime.now().toUtc().toIso8601String();
+                  String? companyId;
+                  if (companyName.isNotEmpty) {
+                    final existing = await db.from('pharma_companies')
+                        .select('id').ilike('name', companyName).maybeSingle();
+                    if (existing != null) {
+                      companyId = existing['id'].toString();
+                      await db.from('pharma_companies').update({
+                        'is_active': true,
+                        'verified_at': verified ? now : null,
+                        'source_name': sourceName.isEmpty ? null : sourceName,
+                        'source_url': sourceUrl.isEmpty ? null : sourceUrl,
+                        'updated_at': now,
+                      }).eq('id', companyId);
+                    } else {
+                      final created = await db.from('pharma_companies').insert({
+                        'name': companyName,
+                        'is_active': true,
+                        'verified_at': verified ? now : null,
+                        'source_name': sourceName.isEmpty ? null : sourceName,
+                        'source_url': sourceUrl.isEmpty ? null : sourceUrl,
+                        'updated_at': now,
+                      }).select('id').single();
+                      companyId = created['id'].toString();
+                    }
+                  }
+                  final payload = <String, dynamic>{
+                    'company_id': companyId,
+                    'brand_name': brand,
+                    'generic_name': controllers['generic_name']!.text.trim().isEmpty ? null : controllers['generic_name']!.text.trim(),
+                    'strength': controllers['strength']!.text.trim().isEmpty ? null : controllers['strength']!.text.trim(),
+                    'dosage_form': controllers['dosage_form']!.text.trim().isEmpty ? null : controllers['dosage_form']!.text.trim(),
+                    'use_for': controllers['use_for']!.text.trim().isEmpty ? null : controllers['use_for']!.text.trim(),
+                    'description': controllers['description']!.text.trim().isEmpty ? null : controllers['description']!.text.trim(),
+                    'unit_mrp': num.tryParse(controllers['unit_mrp']!.text.trim()),
+                    'pack_mrp': num.tryParse(controllers['pack_mrp']!.text.trim()),
+                    'source_name': sourceName.isEmpty ? null : sourceName,
+                    'source_url': sourceUrl.isEmpty ? null : sourceUrl,
+                    'data_status': verified ? 'verified' : 'pending',
+                    'verified_at': verified ? now : null,
+                    'is_active': true,
+                    'updated_at': now,
+                  };
+                  if (item == null) {
+                    await db.from('medicine_master').insert(payload);
+                  } else {
+                    await db.from('medicine_master').update(payload).eq('id', item['id']);
+                  }
+                  if (!mounted) return;
+                  Navigator.pop(dialogContext);
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ওষুধের তথ্য সংরক্ষণ হয়েছে।')));
+                  _runSearch();
+                } catch (e) {
+                  refresh(() => saving = false);
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সংরক্ষণ ব্যর্থ: ' + e.toString())));
+                }
+              },
+              child: saving
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('সংরক্ষণ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+  }
+
+
   bool _disabled(String m) {
     if (m == 'brand') return _cfg['brandEnabled'] != true;
     if (m == 'generic') return _cfg['genericEnabled'] != true;
@@ -176,7 +335,10 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     return Card(margin: const EdgeInsets.only(bottom: 9), elevation: 0, color: Colors.white,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: const BorderSide(color: Color(0xFFE3EAF0))),
       child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text((item['brand_name'] ?? 'Unknown').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF102A43))),
+        Row(children: [
+          Expanded(child: Text((item['brand_name'] ?? 'Unknown').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF102A43)))),
+          if (_isAdmin) IconButton(tooltip: 'সম্পাদনা', onPressed: () => _editMedicine(item: item), icon: const Icon(Icons.edit_outlined, size: 18)),
+        ]),
         _detail('Generic', item['generic_name']),
         _detail('কোম্পানি', companyName),
         _detail('Strength', item['strength']),
@@ -195,7 +357,10 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F6F8),
       appBar: AppBar(title: const Text('ওষুধের Master তালিকা'), backgroundColor: const Color(0xFF102A43), foregroundColor: Colors.white,
-        actions: [if (_isAdmin) IconButton(tooltip: 'সার্চ সেটিংস', onPressed: _editSettings, icon: const Icon(Icons.tune_rounded))]),
+        actions: [
+          if (_isAdmin) IconButton(tooltip: 'ওষুধ যোগ করুন', onPressed: () => _editMedicine(), icon: const Icon(Icons.add_circle_outline_rounded)),
+          if (_isAdmin) IconButton(tooltip: 'সার্চ সেটিংস', onPressed: _editSettings, icon: const Icon(Icons.tune_rounded)),
+        ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Row(children: [
           Expanded(child: TextField(controller: _search, onChanged: _changed, textInputAction: TextInputAction.search,
