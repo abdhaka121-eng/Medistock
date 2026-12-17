@@ -554,7 +554,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       if (packs > 0 && perPack > 0) return '$packs × $perPack = ${packs * perPack}';
     }
     final count = int.tryParse(_v(units));
-    return count == null ? _v(units) : '$count ইউনিট';
+    return count == null ? _v(units) : '$count';
   }
 
   int? _moneyPaisa(dynamic value) {
@@ -608,7 +608,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           ])),
           const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _priceLine('ইউনিট', item['unit_mrp']),
+            _priceLine('একক মূল্য', item['unit_mrp']),
             if (stripPrice != null) ...[
               const SizedBox(height: 8),
               _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
@@ -962,7 +962,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       if (packs > 0 && perPack > 0) return '$packs × $perPack = ${packs * perPack}';
     }
     final count = int.tryParse(_v(units));
-    return count == null ? _v(units) : '$count ইউনিট';
+    return count == null ? _v(units) : '$count';
   }
 
   int? _moneyPaisa(dynamic value) {
@@ -1023,7 +1023,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           ])),
           const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _priceLine('ইউনিট', item['unit_mrp']),
+            _priceLine('একক মূল্য', item['unit_mrp']),
             if (stripPrice != null) ...[
               const SizedBox(height: 8),
               _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
