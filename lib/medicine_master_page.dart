@@ -15,7 +15,6 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   String? _error;
   List<Map<String, dynamic>> _results = [];
 
-  Future<void> _search(
 Future<void> _search() async {
   final term = _searchController.text.trim();
 
