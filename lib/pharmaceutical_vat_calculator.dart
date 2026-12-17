@@ -1,3 +1,4 @@
+import 'supplier_invoice_totals.dart';
 import 'package:flutter/material.dart';
 
 /// Exact BDT arithmetic using integer paisa only.
@@ -29,23 +30,15 @@ class _PharmaceuticalVatCalculatorState
   }
 
   int? _parsePaisa(String input) {
-    final value = input.trim().replaceAll(',', '');
-    if (value.isEmpty || !RegExp(r'^\d+(\.\d{1,2})?$').hasMatch(value)) {
+    try {
+      return SupplierInvoiceTotals.parsePaisa(input);
+    } on FormatException {
       return null;
     }
-    final parts = value.split('.');
-    final taka = int.tryParse(parts[0]);
-    if (taka == null) return null;
-    final paisaText = parts.length == 1 ? '' : parts[1].padRight(2, '0');
-    final paisa = paisaText.isEmpty ? 0 : int.parse(paisaText);
-    return taka * 100 + paisa;
   }
 
-  String _formatPaisa(int value) {
-    final taka = value ~/ 100;
-    final paisa = (value % 100).toString().padLeft(2, '0');
-    return '৳ $taka.$paisa';
-  }
+  String _formatPaisa(int value) =>
+      '৳ ${SupplierInvoiceTotals.formatPaisa(value)}';
 
   void _calculate() {
     final tp = _parsePaisa(_tpController.text);
@@ -61,13 +54,14 @@ class _PharmaceuticalVatCalculatorState
         return;
       }
 
-      // VAT = TP paisa × 5 / 100. Half-up rounding happens once,
-      // at the final 2-decimal currency boundary.
-      final vat = (tp * 5 + 50) ~/ 100;
-      _tpPaisa = tp;
-      _companyPayablePaisa = company;
-      _vatPaisa = vat;
-      _medistockPayablePaisa = company - vat;
+      final totals = SupplierInvoiceTotals.calculate(
+        totalTpPaisa: tp,
+        companyPayablePaisa: company,
+      );
+      _tpPaisa = totals.totalTpPaisa;
+      _companyPayablePaisa = totals.companyPayablePaisa;
+      _vatPaisa = totals.vatPaisa;
+      _medistockPayablePaisa = totals.medistockPayablePaisa;
       _error = null;
     });
   }
