@@ -350,7 +350,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
               if (company == null) {
                 await db.from('pharma_companies').insert({
                   'name': name, 'display_order': rows.length + 1,
-                  'source_name': 'Admin added',
+                  'is_active': true, 'source_name': 'Admin added',
                 });
               } else {
                 await db.from('pharma_companies').update({
@@ -421,6 +421,31 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     subtitle: Text(item['is_active'] == true ? 'Web-এ সক্রিয়' : 'Web-এ লুকানো',
                       style: const TextStyle(fontSize: 10)),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Switch(
+                        value: item['is_active'] == true,
+                        onChanged: (value) async {
+                          final previous = item['is_active'] == true;
+                          item['is_active'] = value;
+                          refresh(() {});
+                          try {
+                            await Supabase.instance.client
+                                .from('pharma_companies')
+                                .update({
+                                  'is_active': value,
+                                  'updated_at': DateTime.now().toUtc().toIso8601String(),
+                                }).eq('id', item['id']);
+                            if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(value
+                                ? 'এই কোম্পানি এখন Web-এ দেখা যাবে।'
+                                : 'এই কোম্পানি Web থেকে লুকানো হয়েছে।')));
+                          } catch (e) {
+                            item['is_active'] = previous;
+                            refresh(() {});
+                            if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('পরিবর্তন সংরক্ষণ হয়নি: ${e.toString()}')));
+                          }
+                        },
+                      ),
                       IconButton(tooltip: 'নাম সম্পাদনা', onPressed: () => editCompany(item, refresh, rows),
                         icon: const Icon(Icons.edit_outlined, size: 19)),
                       const Icon(Icons.drag_handle_rounded, color: Colors.blueGrey),
