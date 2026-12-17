@@ -810,9 +810,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           ]);
         }),
         _medicineVariants(),
-        if (companyName.isNotEmpty)
-          infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
-            const Color(0xFFE5F6ED), Icons.factory_outlined),
         if (_systemLabel(item['therapeutic_system']).isNotEmpty)
           infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
             const Color(0xFFE8F1FF), Icons.category_outlined),
