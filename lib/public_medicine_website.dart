@@ -17,6 +17,181 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   List<Map<String, dynamic>> _results = [];
   Map<String, dynamic>? _selected;
   int _request = 0;
+  final List<Map<String, dynamic>> _catalog = [];
+  List<Map<String, dynamic>> _companies = [];
+  bool _catalogLoading = false;
+  bool _catalogHasMore = true;
+  int _catalogOffset = 0;
+  String? _companyFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCompanies();
+    _loadCatalog();
+  }
+
+  Future<void> _loadCompanies() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('pharma_companies')
+          .select('id,name')
+          .eq('is_active', true)
+          .not('verified_at', 'is', null)
+          .order('name')
+          .limit(300);
+      if (!mounted) return;
+      setState(() => _companies = List<Map<String, dynamic>>.from(rows));
+    } catch (_) {
+      // Keep the catalogue usable even if the company directory is temporarily unavailable.
+    }
+  }
+
+  Future<void> _loadCatalog({bool reset = false}) async {
+    if (_catalogLoading || (!reset && !_catalogHasMore)) return;
+    if (reset) {
+      _catalogOffset = 0;
+      _catalogHasMore = true;
+      _catalog.clear();
+    }
+    setState(() => _catalogLoading = true);
+    try {
+      var query = Supabase.instance.client
+          .from('medicine_master')
+          .select('id,company_id,brand_name,generic_name,strength,dosage_form,unit_mrp,pack_mrp,pack_label,pharma_companies(name)')
+          .eq('is_active', true)
+          .eq('data_status', 'verified')
+          .not('verified_at', 'is', null);
+      if (_companyFilter != null) query = query.eq('company_id', _companyFilter!);
+      final rows = await query
+          .order('brand_name')
+          .range(_catalogOffset, _catalogOffset + 39);
+      if (!mounted) return;
+      final page = List<Map<String, dynamic>>.from(rows);
+      setState(() {
+        _catalog.addAll(page);
+        _catalogOffset += page.length;
+        _catalogHasMore = page.length == 40;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() => _catalogHasMore = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ওষুধের ক্যাটালগ লোড করা যায়নি। পরে আবার চেষ্টা করুন।')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _catalogLoading = false);
+    }
+  }
+
+  void _showAllProducts() {
+    setState(() {
+      _companyFilter = null;
+      _selected = null;
+      _search.clear();
+      _results = [];
+      _error = null;
+    });
+    _loadCatalog(reset: true);
+  }
+
+  void _showCompany(Map<String, dynamic> company) {
+    setState(() {
+      _companyFilter = company['id'].toString();
+      _selected = null;
+      _search.clear();
+      _results = [];
+      _error = null;
+    });
+    _loadCatalog(reset: true);
+  }
+
+  Widget _companyCard(Map<String, dynamic> company, int index) {
+    final colors = const [Color(0xFFE9F4FF), Color(0xFFE9F8F3), Color(0xFFF3EDFF), Color(0xFFFFF3E8)];
+    return SizedBox(
+      width: 178,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(17),
+        onTap: () => _showCompany(company),
+        child: Container(
+          padding: const EdgeInsets.all(15),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0xFFE2EAF0)),
+            boxShadow: const [BoxShadow(color: Color(0x0712344A), blurRadius: 16, offset: Offset(0, 5))],
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(width: 42, height: 42,
+              decoration: BoxDecoration(color: colors[index % colors.length], borderRadius: BorderRadius.circular(13)),
+              child: const Icon(Icons.factory_outlined, color: navy, size: 23)),
+            const SizedBox(height: 12),
+            Text(_v(company['name']), maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 13, height: 1.3)),
+            const SizedBox(height: 5),
+            const Text('কোম্পানির পণ্য দেখুন', style: TextStyle(color: muted, fontSize: 10)),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _productCard(Map<String, dynamic> item, int index) {
+    final company = item['pharma_companies'];
+    final companyName = company is Map ? _v(company['name']) : '';
+    final colors = const [Color(0xFFEAF5F4), Color(0xFFEEF2FF), Color(0xFFFFF3E8), Color(0xFFF2EDFF)];
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: () {
+        setState(() { _selected = item; _results = []; _error = null; });
+        FocusScope.of(context).unfocus();
+      },
+      child: Container(
+        padding: const EdgeInsets.all(15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE2EAF0)),
+          boxShadow: const [BoxShadow(color: Color(0x0712344A), blurRadius: 18, offset: Offset(0, 6))],
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(width: 42, height: 42,
+              decoration: BoxDecoration(color: colors[index % colors.length], borderRadius: BorderRadius.circular(13)),
+              child: const Icon(Icons.medication_rounded, color: teal, size: 24)),
+            const Spacer(),
+            const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 17),
+          ]),
+          const SizedBox(height: 13),
+          Text(_v(item['brand_name']), maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w900, height: 1.2)),
+          if (_v(item['generic_name']).isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Text(_v(item['generic_name']), maxLines: 2, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: muted, fontSize: 11, height: 1.3)),
+          ],
+          const Spacer(),
+          if (_v(item['strength']).isNotEmpty || _v(item['dosage_form']).isNotEmpty)
+            Text([_v(item['strength']), _v(item['dosage_form'])].where((x) => x.isNotEmpty).join(' • '),
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Color(0xFF8295A0), fontSize: 10)),
+          if (companyName.isNotEmpty) ...[
+            const SizedBox(height: 7),
+            Text(companyName, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: teal, fontSize: 10, fontWeight: FontWeight.w700)),
+          ],
+          const SizedBox(height: 9),
+          Row(children: [
+            const Text('MRP', style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
+            const Spacer(),
+            Text(item['pack_mrp'] == null ? 'তথ্য নেই' : '৳ ${_v(item['pack_mrp'])}',
+              style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
+          ]),
+        ]),
+      ),
+    );
+  }
 
   static const navy = Color(0xFF12344A);
   static const teal = Color(0xFF087F8C);
@@ -208,58 +383,150 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
     final horizontal = width < 600 ? 18.0 : width < 1000 ? 36.0 : 72.0;
+    final columns = width >= 1100 ? 4 : width >= 760 ? 3 : 2;
+    final showCatalog = _search.text.trim().isEmpty && _selected == null;
+    final heading = _companyFilter == null ? 'বাংলাদেশের ওষুধের ক্যাটালগ' : 'নির্বাচিত কোম্পানির পণ্য';
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F8FA),
+      backgroundColor: const Color(0xFFF4F7FA),
       body: SafeArea(child: CustomScrollView(slivers: [
-        SliverToBoxAdapter(child: Container(color: Colors.white, padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 16),
-          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1160), child: Row(children: [
-            Container(width: 44, height: 44, decoration: BoxDecoration(color: const Color(0xFFE2F3F1), borderRadius: BorderRadius.circular(14)),
-              child: const Icon(Icons.local_pharmacy_rounded, color: teal, size: 27)),
-            const SizedBox(width: 12),
-            const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('MediStock', style: TextStyle(color: navy, fontWeight: FontWeight.w900, fontSize: 21, letterSpacing: -0.5)),
-              Text('MEDICINE INFORMATION', style: TextStyle(color: muted, fontSize: 9, letterSpacing: 1.4, fontWeight: FontWeight.w700)),
-            ]),
-            const Spacer(),
-            if (width >= 600) const Text('ওষুধ সম্পর্কে নির্ভরযোগ্য তথ্য', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
-          ]))))),
         SliverToBoxAdapter(child: Container(
-          decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0xFFEAF5F4), Color(0xFFF5F8FA), Color(0xFFEAF0F5)])),
-          padding: EdgeInsets.fromLTRB(horizontal, width < 600 ? 42 : 70, horizontal, 46),
-          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 800), child: Column(children: [
-            Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(30), border: Border.all(color: const Color(0xFFD6E7E7))),
-              child: const Text('BANGLADESH MEDICINE DIRECTORY', style: TextStyle(color: teal, fontSize: 10, letterSpacing: 1.3, fontWeight: FontWeight.w800))),
-            const SizedBox(height: 19),
-            Text('ওষুধের তথ্য খুঁজুন\nসহজে ও দ্রুত', textAlign: TextAlign.center,
-              style: TextStyle(color: navy, fontSize: width < 600 ? 31 : 43, height: 1.18, fontWeight: FontWeight.w900, letterSpacing: -1)),
-            const SizedBox(height: 13),
-            const Text('Brand, Generic, Strength ও প্রস্তুতকারকের তথ্য এক জায়গায়', textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 14, height: 1.5)),
-            const SizedBox(height: 27),
-            _searchBox(), _suggestions(),
-            if (_selected != null) _details(_selected!),
-            const SizedBox(height: 20),
-            Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 9, children: [
-              _pill(Icons.search_rounded, 'স্মার্ট সার্চ'),
-              _pill(Icons.verified_outlined, 'যাচাইকৃত তথ্য'),
-              _pill(Icons.phone_iphone_rounded, 'মোবাইল উপযোগী'),
-            ]),
-          ])))),
-        ),
-        SliverToBoxAdapter(child: Padding(padding: EdgeInsets.fromLTRB(horizontal, 25, horizontal, 22),
-          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1160), child: Column(children: [
-            const Text('সঠিক তথ্য, সচেতন সিদ্ধান্ত', style: TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 17)),
-            const SizedBox(height: 7),
-            const Text('MediStock-এ কেবল সক্রিয় ও যাচাইকৃত ওষুধের তথ্য প্রকাশ করা হবে.', textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 12, height: 1.5)),
-            const SizedBox(height: 19), const Divider(color: Color(0xFFDCE5EA)), const SizedBox(height: 13),
-            const Text('© MediStock • ওষুধের তথ্যের জন্য নির্ভরযোগ্য উৎস যাচাই করুন', textAlign: TextAlign.center,
-              style: TextStyle(color: muted, fontSize: 11)),
-            TextButton(onPressed: () => Navigator.of(context).pushNamed('/admin'),
-              child: const Text('প্রশাসনিক প্রবেশ', style: TextStyle(fontSize: 11, color: muted))),
-          ]))))),
+          color: Colors.white,
+          padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 15),
+          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240),
+            child: Row(children: [
+              Container(width: 46, height: 46,
+                decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF087F8C), Color(0xFF174A72)]), borderRadius: BorderRadius.circular(15)),
+                child: const Icon(Icons.local_pharmacy_rounded, color: Colors.white, size: 27)),
+              const SizedBox(width: 12),
+              const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('MediStock', style: TextStyle(color: navy, fontWeight: FontWeight.w900, fontSize: 22, letterSpacing: -0.5)),
+                Text('BANGLADESH MEDICINE DIRECTORY', style: TextStyle(color: muted, fontSize: 8, letterSpacing: 1.1, fontWeight: FontWeight.w800)),
+              ]),
+              const Spacer(),
+              if (width >= 650) const Text('ওষুধ ও প্রস্তুতকারকের তথ্যভান্ডার', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
+              const SizedBox(width: 12),
+              IconButton(onPressed: _showAllProducts, tooltip: 'সব পণ্য', icon: const Icon(Icons.grid_view_rounded, color: teal)),
+            ])))),
+        SliverToBoxAdapter(child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color(0xFFE8F5F4), Color(0xFFF4F7FA), Color(0xFFEAF0FA)]),
+          ),
+          padding: EdgeInsets.fromLTRB(horizontal, width < 600 ? 34 : 52, horizontal, 38),
+          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 900),
+            child: Column(children: [
+              Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: .85), borderRadius: BorderRadius.circular(30),
+                  border: Border.all(color: const Color(0xFFD6E7E7))),
+                child: const Text('BANGLADESH PHARMACEUTICAL DIRECTORY',
+                  style: TextStyle(color: teal, fontSize: 9, letterSpacing: 1.2, fontWeight: FontWeight.w900))),
+              const SizedBox(height: 17),
+              Text('বাংলাদেশের ওষুধের\nসম্পূর্ণ তথ্য এক জায়গায়',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: navy, fontSize: width < 600 ? 30 : 42, height: 1.15, fontWeight: FontWeight.w900, letterSpacing: -1)),
+              const SizedBox(height: 12),
+              const Text('ব্র্যান্ড, জেনেরিক, Strength ও প্রস্তুতকারকের তথ্য সহজে খুঁজুন',
+                textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 13, height: 1.5)),
+              const SizedBox(height: 23),
+              _searchBox(),
+              _suggestions(),
+              if (_selected != null) _details(_selected!),
+            ])))),
+        if (showCatalog) ...[
+          SliverToBoxAdapter(child: Padding(
+            padding: EdgeInsets.fromLTRB(horizontal, 27, horizontal, 13),
+            child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240),
+              child: Row(children: [
+                const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('ফার্মাসিউটিক্যাল কোম্পানি', style: TextStyle(color: navy, fontSize: 19, fontWeight: FontWeight.w900)),
+                  SizedBox(height: 4),
+                  Text('কোম্পানি নির্বাচন করে তাদের পণ্য দেখুন', style: TextStyle(color: muted, fontSize: 11)),
+                ])),
+                TextButton(onPressed: _showAllProducts, child: const Text('সব কোম্পানি')),
+              ])))),
+          SliverToBoxAdapter(child: SizedBox(
+            height: 143,
+            child: _companies.isEmpty
+              ? const Center(child: Text('যাচাইকৃত কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12)))
+              : ListView.separated(
+                  padding: EdgeInsets.symmetric(horizontal: horizontal),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _companies.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (_, i) => _companyCard(_companies[i], i),
+                ),
+          )),
+          SliverToBoxAdapter(child: Padding(
+            padding: EdgeInsets.fromLTRB(horizontal, 30, horizontal, 15),
+            child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240),
+              child: Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(heading, style: const TextStyle(color: navy, fontSize: 19, fontWeight: FontWeight.w900)),
+                  const SizedBox(height: 4),
+                  Text(_companyFilter == null ? 'সব যাচাইকৃত ও সক্রিয় পণ্য' : 'কোম্পানির যাচাইকৃত ও সক্রিয় পণ্য',
+                    style: const TextStyle(color: muted, fontSize: 11)),
+                ])),
+                if (_companyFilter != null) TextButton(onPressed: _showAllProducts, child: const Text('সব পণ্য দেখুন')),
+              ])))),
+          if (_catalog.isEmpty && _catalogLoading)
+            const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: teal))))
+          else if (_catalog.isEmpty)
+            const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(28), child: Center(
+              child: Text('এখনো কোনো যাচাইকৃত ওষুধের তথ্য প্রকাশ করা হয়নি। Admin Panel থেকে যাচাইকৃত পণ্য প্রকাশ করলে এখানে দেখা যাবে।',
+                textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 12, height: 1.6)))))
+          else
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: horizontal),
+              sliver: SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: columns, crossAxisSpacing: 13, mainAxisSpacing: 13,
+                  mainAxisExtent: 224,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) => Center(child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 360),
+                    child: _productCard(_catalog[index], index))),
+                  childCount: _catalog.length,
+                ),
+              ),
+            ),
+          SliverToBoxAdapter(child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 25),
+            child: Center(child: _catalogLoading
+              ? const CircularProgressIndicator(strokeWidth: 2, color: teal)
+              : _catalogHasMore
+                ? OutlinedButton.icon(onPressed: _loadCatalog, icon: const Icon(Icons.expand_more_rounded), label: const Text('আরও পণ্য দেখুন'))
+                : const Text('সব প্রকাশিত পণ্য দেখানো হয়েছে', style: TextStyle(color: muted, fontSize: 11))),
+          )),
+        ],
+        SliverToBoxAdapter(child: Padding(
+          padding: EdgeInsets.fromLTRB(horizontal, 22, horizontal, 25),
+          child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240),
+            child: Column(children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xFF12344A), Color(0xFF087F8C)]),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(children: [
+                  const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('সঠিক তথ্য, সচেতন সিদ্ধান্ত', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+                    SizedBox(height: 5),
+                    Text('প্রকাশিত প্রতিটি পণ্যের তথ্য যাচাই সাপেক্ষে দেখানো হয়।',
+                      style: TextStyle(color: Color(0xFFD9EEEE), fontSize: 11, height: 1.5)),
+                  ])),
+                  const SizedBox(width: 12),
+                  const Icon(Icons.verified_user_rounded, color: Colors.white, size: 35),
+                ]),
+              ),
+              const SizedBox(height: 20),
+              const Text('© MediStock • ওষুধের তথ্যের জন্য নির্ভরযোগ্য উৎস যাচাই করুন',
+                textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10)),
+              TextButton(onPressed: () => Navigator.of(context).pushNamed('/admin'),
+                child: const Text('প্রশাসনিক প্রবেশ', style: TextStyle(fontSize: 11, color: muted))),
+            ])))),
       ])),
     );
   }
