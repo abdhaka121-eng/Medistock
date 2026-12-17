@@ -257,10 +257,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             const SizedBox(height: 19), const Divider(color: Color(0xFFDCE5EA)), const SizedBox(height: 13),
             const Text('© MediStock • ওষুধের তথ্যের জন্য নির্ভরযোগ্য উৎস যাচাই করুন', textAlign: TextAlign.center,
               style: TextStyle(color: muted, fontSize: 11)),
-            TextButton(onPressed: () {
-              final uri = Uri.base.replace(fragment: 'admin');
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Admin প্রবেশের ঠিকানা: ' + uri.toString())));
-            }, child: const Text('প্রশাসনিক প্রবেশ', style: TextStyle(fontSize: 11, color: muted))),
+            TextButton(onPressed: () => Navigator.of(context).pushNamed('/admin'),
+              child: const Text('প্রশাসনিক প্রবেশ', style: TextStyle(fontSize: 11, color: muted))),
           ]))))),
       ])),
     );
