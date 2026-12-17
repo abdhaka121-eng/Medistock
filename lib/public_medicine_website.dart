@@ -473,8 +473,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final companyName = company is Map ? _v(company['name']) : '';
     final meta = [ _v(item['strength']), _v(item['dosage_form']) ].where((e) => e.isNotEmpty).join(' • ');
     String baseBrand(Map<String, dynamic> row) => _v(row['brand_name'])
-        .replaceAll(RegExp(r'\\b\\d+(?:\\.\\d+)?\\s*ml\\b', caseSensitive: false), ' ')
-        .replaceAll(RegExp(r'\\s+'), ' ')
+        .replaceAll(RegExp(r'\b\d+(?:\.\d+)?\s*ml\b', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
         .trim()
         .toLowerCase();
     final currentBase = baseBrand(item);
@@ -483,7 +483,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             _v(row['strength']) == _v(item['strength']) &&
             _v(row['dosage_form']).toLowerCase() == _v(item['dosage_form']).toLowerCase())
         .map((row) {
-          final match = RegExp(r'(\\d+(?:\\.\\d+)?)\\s*ml\\b', caseSensitive: false)
+          final match = RegExp(r'(\d+(?:\.\d+)?)\s*ml\b', caseSensitive: false)
               .firstMatch(_v(row['brand_name']) + ' ' + _v(row['pack_label']));
           return match?.group(1) == null ? '' : '${match!.group(1)} ml';
         })
