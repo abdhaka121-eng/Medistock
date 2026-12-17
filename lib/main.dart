@@ -37,6 +37,9 @@ class MediStockApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF3F6F8),
         fontFamily: 'Roboto',
       ),
+      routes: {
+        '/admin': (context) => const AuthGate(),
+      },
       home: Uri.base.queryParameters['admin'] == '1'
           ? const AuthGate()
           : const PublicMedicineWebsite(),
