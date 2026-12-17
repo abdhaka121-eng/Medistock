@@ -443,7 +443,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               if (width >= 650) const Text('ওষুধ ও প্রস্তুতকারকের তথ্যভান্ডার', style: TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
               const SizedBox(width: 12),
               IconButton(onPressed: _showAllProducts, tooltip: 'সব ওষুধ', icon: const Icon(Icons.grid_view_rounded, color: teal)),
-            ])))),
+            ]))))),
         SliverToBoxAdapter(child: Container(
           decoration: const BoxDecoration(
             gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
@@ -468,7 +468,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               _searchBox(),
               _suggestions(),
               if (_selected != null) _details(_selected!),
-            ])))),
+            ]))))),
         if (showCatalog) ...[
           SliverToBoxAdapter(child: Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 27, horizontal, 13),
@@ -480,7 +480,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                   Text('প্রস্তুতকারক প্রতিষ্ঠান নির্বাচন করে তাদের ওষুধ দেখুন', style: TextStyle(color: muted, fontSize: 11)),
                 ])),
                 TextButton(onPressed: _showAllProducts, child: const Text('সব প্রতিষ্ঠান')),
-              ])))),
+              ]))))),
           SliverToBoxAdapter(child: SizedBox(
             height: 143,
             child: _companies.isEmpty
@@ -504,7 +504,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                     style: const TextStyle(color: muted, fontSize: 11)),
                 ])),
                 if (_companyFilter != null) TextButton(onPressed: _showAllProducts, child: const Text('সব ওষুধ দেখুন')),
-              ])))),
+              ]))))),
           if (_catalog.isEmpty && _catalogLoading)
             const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: teal))))
           else if (_catalog.isEmpty)
@@ -563,7 +563,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                 textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10)),
               TextButton(onPressed: () => Navigator.of(context).pushNamed('/admin'),
                 child: const Text('প্রশাসকের প্রবেশ', style: TextStyle(fontSize: 11, color: muted))),
-            ])))),
+            ]))))),
       ])),
     );
   }
