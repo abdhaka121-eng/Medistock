@@ -120,10 +120,10 @@ Deno.serve(async (req: Request) => {
       const serial = value(row, "SL", "sl", "Serial");
       const registration = value(row, "DAR", "DAR Number", "registration_number");
       const fallbackKey = [norm(companyName), norm(brand), norm(generic), norm(strength), norm(form)].join("|").slice(0, 500);
-      const sourceKey = registration
-        ? `bdmeddata|${system}|${registration}`
-        : serial
-          ? `bdmeddata|${system}|${serial}`
+      const sourceKey = serial
+        ? `bdmeddata|${system}|${serial}`
+        : registration
+          ? `bdmeddata|${system}|${registration}`
           : `bdmeddata|${system}|${fallbackKey}`;
 
       payload.push({
