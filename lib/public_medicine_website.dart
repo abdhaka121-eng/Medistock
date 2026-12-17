@@ -325,8 +325,15 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         // Medicine-name search remains available if company lookup is unavailable.
       }
       if (!mounted || request != _request) return;
+      // If a pack volume is typed (for example 60 ml), search the same
+      // product name without that volume too, so all pack-size variants
+      // such as 60 ml and 100 ml appear together in the results.
+      final brandTerm = term
+          .replaceAll(RegExp(r'\b\d+(?:\.\d+)?\s*ml\b', caseSensitive: false), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
       final filters = <String>[
-        'brand_name.ilike.%$term%',
+        'brand_name.ilike.%${brandTerm.isEmpty ? term : brandTerm}%',
         'generic_name.ilike.%$term%',
         'strength.ilike.%$term%',
         'dosage_form.ilike.%$term%',
@@ -523,12 +530,13 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   String _systemLabel(dynamic value) {
-    switch (_v(value)) {
-      case 'allopathic': return 'এলোপ্যাথিক';
-      case 'ayurvedic': return 'আয়ুর্বেদিক';
-      case 'herbal': return 'হারবাল';
-      case 'homeopathic_biochemic': return 'হোমিওপ্যাথিক / বায়োকেমিক';
-      case 'unani': return 'ইউনানি';
+    switch (_v(value).toLowerCase()) {
+      case 'allopathic': return 'Allopathic';
+      case 'ayurvedic': return 'Ayurvedic';
+      case 'herbal': return 'Herbal';
+      case 'homeopathic_biochemic':
+      case 'homeopathic_and_biochemic': return 'Homeopathic / Biochemic';
+      case 'unani': return 'Unani';
       default: return _v(value);
     }
   }
