@@ -296,13 +296,10 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     setState(() { _selected = item; _results = []; _error = null; _variants = []; _variantsLoading = true; });
     _loadMedicineVariants(item);
     FocusScope.of(context).unfocus();
-    if (_pageScroll.hasClients) {
-      _pageScroll.animateTo(
-        0,
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOutCubic,
-      );
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_pageScroll.hasClients) return;
+      _pageScroll.jumpTo(0);
+    });
   }
 
   void _changed(String value) {
@@ -1229,7 +1226,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final heading = _companyFilter == null ? 'বাংলাদেশের ওষুধের ক্যাটালগ' : 'নির্বাচিত প্রতিষ্ঠানের ওষুধ';
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FA),
-      body: SafeArea(child: CustomScrollView(slivers: [
+      body: SafeArea(child: CustomScrollView(controller: _pageScroll, slivers: [
         SliverToBoxAdapter(child: Container(
           color: Colors.white,
           padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 15),
