@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
 import 'medicine_master_page.dart';
@@ -597,7 +598,7 @@ class AuthGate extends StatelessWidget {
 
             if (profile == null ||
                 profile['is_active'] != true ||
-                profile['role']?.toString().toLowerCase() != 'admin') {
+                !['admin', 'super_admin'].contains(profile['role']?.toString().toLowerCase())) {
               return const AccessProblemPage(
                 message:
                     'আপনার অ্যাকাউন্ট সক্রিয় নয় অথবা Admin Profile পাওয়া যায়নি।',
@@ -620,37 +621,35 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  final _phoneController = TextEditingController();
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
   bool _loading = false;
   bool _hidePassword = true;
   String? _error;
 
-  String _normalizePhone(String input) {
-    var phone = input
-        .trim()
-        .replaceAll(RegExp(r'\s'), '')
-        .replaceAll('-', '')
-        .replaceAll('(', '')
-        .replaceAll(')', '');
 
-    if (phone.startsWith('01') && phone.length == 11) {
-      return '+88$phone';
+  @override
+  void initState() {
+    super.initState();
+    _loadRememberedEmail();
+  }
+
+  Future<void> _loadRememberedEmail() async {
+    final prefs = await SharedPreferences.getInstance();
+    final savedEmail = prefs.getString('medistock_login_email') ?? '';
+    if (mounted && savedEmail.isNotEmpty) {
+      _emailController.text = savedEmail;
     }
-
-    if (phone.startsWith('8801')) {
-      return '+$phone';
-    }
-
-    return phone;
   }
 
   Future<void> _login() async {
-    if (_phoneController.text.trim().isEmpty ||
-        _passwordController.text.isEmpty) {
+    final email = _emailController.text.trim().toLowerCase();
+    final password = _passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
       setState(() {
-        _error = 'মোবাইল নম্বর ও পাসওয়ার্ড লিখুন।';
+        _error = 'ইমেইল ও পাসওয়ার্ড লিখুন।';
       });
       return;
     }
@@ -662,31 +661,18 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       final client = Supabase.instance.client;
-
-      // Phone Auth stays disabled. The Edge Function securely maps the
-      // mobile number to the account and verifies the password server-side.
-      final response = await client.functions.invoke(
-        'mobile-login',
-        body: {
-          'phone': _normalizePhone(_phoneController.text),
-          'password': _passwordController.text,
-        },
+      final response = await client.auth.signInWithPassword(
+        email: email,
+        password: password,
       );
 
-      if (response.status < 200 || response.status >= 300) {
-        final data = response.data;
-        final message = data is Map
-            ? (data['error'] ?? 'লগইন ব্যর্থ হয়েছে।').toString()
-            : 'লগইন ব্যর্থ হয়েছে।';
-        throw Exception(message);
-      }
+      // Keep only the email, never the password, after login/logout.
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('medistock_login_email', email);
 
-      final data = response.data;
-      if (data is! Map || data['refresh_token'] is! String) {
-        throw Exception('সার্ভার থেকে বৈধ লগইন সেশন পাওয়া যায়নি।');
+      if (response.user == null || response.session == null) {
+        throw const AuthException('লগইন সেশন তৈরি হয়নি।');
       }
-
-      await client.auth.setSession(data['refresh_token'] as String);
     } on AuthException catch (e) {
       if (mounted) {
         setState(() {
@@ -710,7 +696,7 @@ class _LoginPageState extends State<LoginPage> {
 
   @override
   void dispose() {
-    _phoneController.dispose();
+    _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -762,12 +748,14 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     const SizedBox(height: 28),
                     TextField(
-                      controller: _phoneController,
-                      keyboardType: TextInputType.phone,
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.username, AutofillHints.email],
                       decoration: const InputDecoration(
-                        labelText: 'মোবাইল নম্বর',
-                        hintText: '01XXXXXXXXX',
-                        prefixIcon: Icon(Icons.phone_android_rounded),
+                        labelText: 'ইমেইল',
+                        hintText: 'আপনার অ্যাকাউন্টের ইমেইল',
+                        prefixIcon: Icon(Icons.email_outlined),
                         border: OutlineInputBorder(),
                       ),
                     ),
@@ -775,6 +763,7 @@ class _LoginPageState extends State<LoginPage> {
                     TextField(
                       controller: _passwordController,
                       obscureText: _hidePassword,
+                      autofillHints: const [AutofillHints.password],
                       onSubmitted: (_) {
                         if (!_loading) _login();
                       },
