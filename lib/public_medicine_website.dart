@@ -82,6 +82,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           .range(offset, offset + 39);
       if (!mounted || request != _catalogRequest) return;
       final page = List<Map<String, dynamic>>.from(rows);
+      _sortMedicineRows(page);
       setState(() {
         _catalog.addAll(page);
         _catalogOffset = offset + page.length;
@@ -346,6 +347,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       if (!mounted || request != _request) return;
       setState(() {
         _results = List<Map<String, dynamic>>.from(rows);
+        _sortMedicineRows(_results);
         _error = _results.isEmpty ? 'কোনো মিল পাওয়া যায়নি। বানান যাচাই করে আবার চেষ্টা করুন।' : null;
       });
     } catch (_) {
@@ -354,6 +356,35 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
+  }
+
+  String _sortForm(dynamic value) {
+    final form = _v(value).toLowerCase();
+    if (form.contains('capsule')) return 'C';
+    if (form.contains('injection')) return 'I';
+    if (form.contains('tablet')) return 'T';
+    if (form.contains('syrup')) return 'S';
+    if (form.contains('suspension')) return 'S';
+    if (form.contains('drop')) return 'D';
+    if (form.contains('cream')) return 'C';
+    return form.isEmpty ? 'Z' : form[0].toUpperCase();
+  }
+
+  double _strengthNumber(dynamic value) {
+    final match = RegExp(r'([0-9]+(?:\\.[0-9]+)?)').firstMatch(_v(value));
+    return match == null ? double.infinity : (double.tryParse(match.group(1)!) ?? double.infinity);
+  }
+
+  void _sortMedicineRows(List<Map<String, dynamic>> rows) {
+    rows.sort((a, b) {
+      final brand = _v(a['brand_name']).toLowerCase().compareTo(_v(b['brand_name']).toLowerCase());
+      if (brand != 0) return brand;
+      final form = _sortForm(a['dosage_form']).compareTo(_sortForm(b['dosage_form']));
+      if (form != 0) return form;
+      final strength = _strengthNumber(a['strength']).compareTo(_strengthNumber(b['strength']));
+      if (strength != 0) return strength;
+      return _v(a['pack_label']).compareTo(_v(b['pack_label']));
+    });
   }
 
   String _v(dynamic value) => value == null || value.toString().trim().isEmpty ? '' : value.toString();
