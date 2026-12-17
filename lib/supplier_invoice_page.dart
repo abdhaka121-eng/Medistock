@@ -118,6 +118,12 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     );
   }
 
+  void _analyzeInvoiceImages() {
+    _showUploadMessage(
+      'ছবি বিশ্লেষণের AI Vision সংযোগ এখনো সম্পন্ন হয়নি। সংযোগ হলে এখানে বিশ্লেষণের ফলাফল দেখা যাবে।',
+    );
+  }
+
   Widget _invoiceUploadBox() {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -129,12 +135,29 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(children: [
-            Icon(Icons.document_scanner_outlined, color: Color(0xFF087F8C)),
-            SizedBox(width: 9),
-            Expanded(child: Text('বিলের ছবি / PDF আপলোড',
+          Row(children: [
+            const Icon(Icons.document_scanner_outlined, color: Color(0xFF087F8C)),
+            const SizedBox(width: 9),
+            const Expanded(child: Text('বিলের ছবি / PDF আপলোড',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800,
                     color: Color(0xFF102A43)))),
+            const SizedBox(width: 4),
+            OutlinedButton.icon(
+              onPressed: !_busy && _sourceFiles.any((file) =>
+                      ['jpg', 'jpeg', 'png'].contains(file.extension?.toLowerCase()))
+                  ? _analyzeInvoiceImages
+                  : null,
+              icon: const Icon(Icons.visibility_outlined, size: 14),
+              label: const Text('আবিরের চোখে দেখা',
+                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF087F8C),
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+                minimumSize: const Size(0, 32),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+            ),
           ]),
           const SizedBox(height: 6),
           const Text(
