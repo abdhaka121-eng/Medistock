@@ -360,13 +360,13 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
 
   String _sortForm(dynamic value) {
     final form = _v(value).toLowerCase();
-    if (form.contains('capsule')) return 'C';
+    if (form.contains('capsule')) return 'CAPSULE';
     if (form.contains('injection')) return 'I';
     if (form.contains('tablet')) return 'T';
-    if (form.contains('syrup')) return 'S';
-    if (form.contains('suspension')) return 'S';
+    if (form.contains('syrup')) return 'SYRUP';
+    if (form.contains('suspension')) return 'SUSPENSION';
     if (form.contains('drop')) return 'D';
-    if (form.contains('cream')) return 'C';
+    if (form.contains('cream')) return 'CREAM';
     return form.isEmpty ? 'Z' : form[0].toUpperCase();
   }
 
