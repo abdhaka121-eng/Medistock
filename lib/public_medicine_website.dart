@@ -85,6 +85,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       _sortMedicineRows(page);
       setState(() {
         _catalog.addAll(page);
+        _sortMedicineRows(_catalog);
         _catalogOffset = offset + page.length;
         _catalogHasMore = page.length == 40;
       });
@@ -359,33 +360,76 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   String _sortForm(dynamic value) {
-    final form = _v(value).toLowerCase();
-    if (form.contains('capsule')) return 'CAPSULE';
-    if (form.contains('injection')) return 'I';
-    if (form.contains('tablet')) return 'T';
-    if (form.contains('syrup')) return 'SYRUP';
-    if (form.contains('suspension')) return 'SUSPENSION';
-    if (form.contains('drop')) return 'D';
-    if (form.contains('cream')) return 'CREAM';
-    return form.isEmpty ? 'Z' : form[0].toUpperCase();
+    final form = _v(value).trim().toLowerCase();
+    // Sort by the full English dosage-form name, regardless of stored casing.
+    if (form.contains('capsule')) return 'capsule';
+    if (form.contains('cream')) return 'cream';
+    if (form.contains('drop')) return 'drop';
+    if (form.contains('injection')) return 'injection';
+    if (form.contains('ointment')) return 'ointment';
+    if (form.contains('powder')) return 'powder';
+    if (form.contains('solution')) return 'solution';
+    if (form.contains('suspension')) return 'suspension';
+    if (form.contains('syrup')) return 'syrup';
+    if (form.contains('tablet')) return 'tablet';
+    return form;
   }
 
   double _strengthNumber(dynamic value) {
-    final match = RegExp(r'([0-9]+(?:\\.[0-9]+)?)').firstMatch(_v(value));
-    return match == null ? double.infinity : (double.tryParse(match.group(1)!) ?? double.infinity);
+    final normalized = _v(value).replaceAll(',', '.');
+    final match = RegExp(r'([0-9]+(?:\\.[0-9]+)?)').firstMatch(normalized);
+    return match == null
+        ? double.infinity
+        : (double.tryParse(match.group(1)!) ?? double.infinity);
   }
 
   String _brandSortKey(Map<String, dynamic> item) {
     final brand = _v(item['brand_name']).toLowerCase().trim();
-    final strength = _v(item['strength']);
-    final number = RegExp(r'([0-9]+(?:\\.[0-9]+)?)').firstMatch(strength)?.group(1);
+    final strength = _v(item['strength']).replaceAll(',', '.');
+    final number = RegExp(r'([0-9]+(?:\\.[0-9]+)?)')
+        .firstMatch(strength)?.group(1);
     if (number == null) return brand;
-    return brand.replaceFirst(RegExp(r'\\s+' + RegExp.escape(number) + r'\\s*
+    // Remove a trailing strength from names such as "Nexum 20" so
+    // all strength variants are grouped under the same brand.
+    return brand
+        .replaceFirst(RegExp(r'\\s+' + RegExp.escape(number) + r'\\s*$'), '')
+        .trim();
+  }
+
+  List<int> _packSortKey(dynamic value) {
+    final label = _v(value).toLowerCase().replaceAll(',', '.');
+    final match = RegExp(r'(\\d+)\\s*[x×]\\s*(\\d+)')
+        .firstMatch(label);
+    if (match != null) {
+      return [
+        int.tryParse(match.group(1)!) ?? 0,
+        int.tryParse(match.group(2)!) ?? 0,
+      ];
+    }
+    final numbers = RegExp(r'\\d+').allMatches(label)
+        .map((m) => int.tryParse(m.group(0)!) ?? 0)
+        .toList();
+    return numbers.isEmpty ? [1 << 30, 1 << 30] : numbers;
+  }
+
+  void _sortMedicineRows(List<Map<String, dynamic>> rows) {
+    rows.sort((a, b) {
+      final brand = _brandSortKey(a).compareTo(_brandSortKey(b));
       if (brand != 0) return brand;
-      final form = _sortForm(a['dosage_form']).compareTo(_sortForm(b['dosage_form']));
+      final form = _sortForm(a['dosage_form'])
+          .compareTo(_sortForm(b['dosage_form']));
       if (form != 0) return form;
-      final strength = _strengthNumber(a['strength']).compareTo(_strengthNumber(b['strength']));
+      final strength = _strengthNumber(a['strength'])
+          .compareTo(_strengthNumber(b['strength']));
       if (strength != 0) return strength;
+      final packA = _packSortKey(a['pack_label']);
+      final packB = _packSortKey(b['pack_label']);
+      for (var i = 0; i < 2; i++) {
+        final valueA = i < packA.length ? packA[i] : 0;
+        final valueB = i < packB.length ? packB[i] : 0;
+        final comparison = valueA.compareTo(valueB);
+        if (comparison != 0) return comparison;
+      }
       return _v(a['pack_label']).compareTo(_v(b['pack_label']));
     });
   }
