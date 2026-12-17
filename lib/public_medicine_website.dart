@@ -625,14 +625,18 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     );
   }
 
-  Widget _detailRow(String label, dynamic value) {
+  Widget _detailRow(String label, dynamic value, {Color background = const Color(0xFFF4F7FA)}) {
     final text = _v(value);
     if (text.isEmpty) return const SizedBox.shrink();
-    return Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SizedBox(width: 125, child: Text(label, style: const TextStyle(color: muted, fontSize: 13))),
-      const SizedBox(width: 12),
-      Expanded(child: Text(text, style: const TextStyle(color: navy, fontSize: 13, fontWeight: FontWeight.w600))),
-    ]));
+    return Container(width: double.infinity, margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(11)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text(text, style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w600, height: 1.4)),
+      ]),
+    );
   }
 
   String _systemLabel(dynamic value) {
@@ -684,132 +688,107 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
 
   Widget _details(Map<String, dynamic> item) {
     final company = item['pharma_companies'];
-    final companyName = company is Map ? company['name'] : null;
-    final packMatch = RegExp(r'(\\d+)\\s*[x×]\\s*(\\d+)', caseSensitive: false)
-        .firstMatch(_v(item['pack_label']));
+    final companyName = company is Map ? _v(company['name']) : '';
+    final packMatch = RegExp(r'(\d+)\s*[x×]\s*(\d+)', caseSensitive: false).firstMatch(_v(item['pack_label']));
     final unitsPerStrip = packMatch == null ? null : int.tryParse(packMatch.group(2)!);
     final unitPaisa = _moneyPaisa(item['unit_mrp']);
-    final stripPrice = unitPaisa != null && unitsPerStrip != null
-        ? _formatPaisa(unitPaisa * unitsPerStrip) : null;
+    final stripPrice = unitPaisa != null && unitsPerStrip != null ? _formatPaisa(unitPaisa * unitsPerStrip) : null;
     final packSize = _packSizeDisplay(item['pack_label'], item['units_per_pack']);
     final english = _englishDetails;
     final detailLabel = (String bn, String en) => english ? en : bn;
-    Widget metricTile(String label, String value) => Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFDCE9EB)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(value, textAlign: TextAlign.center,
-            style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w900)),
-          const SizedBox(height: 4),
-          Text(label, textAlign: TextAlign.center,
-            style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
-        ],
-      ),
+
+    Widget infoBox(String label, String value, Color color, IconData icon) {
+      if (value.trim().isEmpty) return const SizedBox.shrink();
+      return Expanded(child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, size: 18, color: navy), const SizedBox(width: 8),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 4),
+            Text(value, style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w800)),
+          ])),
+        ]),
+      ));
+    }
+    Widget metricTile(String label, String value, Color color) => Container(
+      width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 11),
+      decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
+      child: Column(children: [
+        Text(value, textAlign: TextAlign.center, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 4),
+        Text(label, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
+      ]),
     );
-    return Container(
-      margin: const EdgeInsets.only(top: 22), padding: const EdgeInsets.all(22),
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFDCE7EC)), boxShadow: const [BoxShadow(color: Color(0x08163B4D), blurRadius: 20, offset: Offset(0, 7))]),
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10, bottom: 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          IconButton(
-            onPressed: _closeMedicine,
-            tooltip: 'বন্ধ করুন',
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.arrow_back_rounded, color: teal, size: 22),
-          ),
+          IconButton(onPressed: _closeMedicine, tooltip: 'বন্ধ করুন', visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.arrow_back_rounded, color: teal, size: 22)),
           const Spacer(),
-          TextButton.icon(
-            onPressed: () => setState(() => _englishDetails = !_englishDetails),
+          TextButton.icon(onPressed: () => setState(() => _englishDetails = !_englishDetails),
             icon: const Icon(Icons.translate_rounded, size: 16),
             label: Text(_englishDetails ? 'বাংলা' : 'For English'),
-            style: TextButton.styleFrom(foregroundColor: teal),
-          ),
+            style: TextButton.styleFrom(foregroundColor: teal)),
         ]),
-        const SizedBox(height: 6),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEAF5F7),
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0xFFD1E7E9)),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 21),
-                const SizedBox(height: 5),
-                Text(_v(item['brand_name']), style: const TextStyle(fontSize: 25, height: 1.2, color: navy, fontWeight: FontWeight.w900)),
-                if (_v(item['dosage_form']).isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 5),
-                    child: Text(_dosageFormEnglish(item['dosage_form']), style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
-                if (_v(item['generic_name']).isNotEmpty || _v(item['strength']).isNotEmpty)
-                  Padding(padding: const EdgeInsets.only(top: 5),
-                    child: Text([
-                      _v(item['generic_name']),
-                      _v(item['strength']),
-                    ].where((e) => e.isNotEmpty).join(' · '),
-                      style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
-              ])),
-            ]),
-            const SizedBox(height: 16),
-            const Divider(color: Color(0xFFD3E4E7), height: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final tileWidth = (constraints.maxWidth - 10) / 2;
-                  final unitAmount = _v(item['unit_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ${_v(item['unit_mrp'])}';
-                  final stripAmount = stripPrice == null ? '' : '৳ ${stripPrice.replaceFirst('৳ ', '')}';
-                  final boxAmount = _v(item['pack_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ${_v(item['pack_mrp'])}';
-                  return Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      SizedBox(width: tileWidth, child: metricTile('একক মূল্য', unitAmount)),
-                      if (stripPrice != null)
-                        SizedBox(width: tileWidth, child: metricTile('স্ট্রিপ', stripAmount)),
-                      SizedBox(width: tileWidth, child: metricTile('বক্স মূল্য', boxAmount)),
-                      SizedBox(width: tileWidth, child: metricTile(
-                        detailLabel('(বক্স সাইজ)', '(Box Size)'),
-                        packSize.isEmpty ? 'তথ্য নেই' : packSize,
-                      )),
-                    ],
-                  );
-                },
-              ),
-            ),
-            Align(
-              alignment: Alignment.center,
-              child: Container(
-                width: 42,
-                height: 3,
-                decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(3)),
-              ),
-            ),
+        if (_systemLabel(item['therapeutic_system']).isNotEmpty || companyName.isNotEmpty) ...[
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (_systemLabel(item['therapeutic_system']).isNotEmpty)
+              infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
+                const Color(0xFFE8F1FF), Icons.category_outlined),
+            if (_systemLabel(item['therapeutic_system']).isNotEmpty && companyName.isNotEmpty) const SizedBox(width: 9),
+            if (companyName.isNotEmpty)
+              infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
+                const Color(0xFFE5F6ED), Icons.factory_outlined),
           ]),
-        ),
+          const SizedBox(height: 12),
+        ],
+        Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 19), const SizedBox(width: 7),
+              Expanded(child: Text(_v(item['brand_name']),
+                style: const TextStyle(fontSize: 22, height: 1.2, color: navy, fontWeight: FontWeight.w900))),
+            ]),
+            if (_v(item['dosage_form']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 5), child: Text(_dosageFormEnglish(item['dosage_form']),
+                style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
+            if (_v(item['generic_name']).isNotEmpty || _v(item['strength']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 5), child: Text([
+                _v(item['generic_name']), _v(item['strength']),
+              ].where((e) => e.isNotEmpty).join(' · '),
+                style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
+          ],
+        )),
+        const SizedBox(height: 12),
+        LayoutBuilder(builder: (context, constraints) {
+          final tileWidth = (constraints.maxWidth - 10) / 2;
+          final unitAmount = _v(item['unit_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ' + _v(item['unit_mrp']);
+          final stripAmount = stripPrice == null ? '' : '৳ ' + stripPrice.replaceFirst('৳ ', '');
+          final boxAmount = _v(item['pack_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ' + _v(item['pack_mrp']);
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            SizedBox(width: tileWidth, child: metricTile('একক মূল্য', unitAmount, const Color(0xFFEAF5FF))),
+            if (stripPrice != null) SizedBox(width: tileWidth, child: metricTile('স্ট্রিপ', stripAmount, const Color(0xFFFFF1E5))),
+            SizedBox(width: tileWidth, child: metricTile('বক্স মূল্য', boxAmount, const Color(0xFFEAF8EF))),
+            SizedBox(width: tileWidth, child: metricTile(detailLabel('(বক্স সাইজ)', '(Box Size)'),
+              packSize.isEmpty ? 'তথ্য নেই' : packSize, const Color(0xFFF2ECFF))),
+          ]);
+        }),
         _medicineVariants(),
-        const SizedBox(height: 16),
-        const Divider(color: Color(0xFFEDF1F3)),
-        _detailRow(detailLabel('ঔষধের শ্রেণি', 'Therapeutic System'), _systemLabel(item['therapeutic_system'])),
-        _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number']),
-        _detailRow(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName),
-        _detailRow(detailLabel('ব্যবহার', 'Uses'), item['use_for']),
-        _detailRow(detailLabel('বিবরণ', 'Description'), item['description']),
-        const SizedBox(height: 16),
-        Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(12)),
+        const SizedBox(height: 8),
+        _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number'],
+          background: const Color(0xFFFFF4E5)),
+        _detailRow(detailLabel('ব্যবহার', 'Uses'), item['use_for'], background: const Color(0xFFEAF5FF)),
+        _detailRow(detailLabel('বিবরণ', 'Description'), item['description'], background: const Color(0xFFF2EDFF)),
+        const SizedBox(height: 12),
+        Container(padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(12)),
           child: Text(english
-              ? 'This information is for general awareness only and is not a substitute for diagnosis or treatment. Consult a qualified healthcare professional before using any medicine.'
-              : 'এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
+            ? 'This information is for general awareness only and is not a substitute for diagnosis or treatment. Consult a qualified healthcare professional before using any medicine.'
+            : 'এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
             style: const TextStyle(color: Color(0xFF795B20), fontSize: 11, height: 1.5))),
       ]),
     );
