@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_config.dart';
+import 'medicine_master_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -103,7 +104,11 @@ class _DashboardPageState extends State<DashboardPage> {
         children: [
           if (wide) _sideNavigation(),
           Expanded(
-            child: selectedIndex == 0 ? _dashboardContent(wide) : _placeholderContent(),
+            child: selectedIndex == 0
+                ? _dashboardContent(wide)
+                : selectedIndex == 1
+                    ? const MedicineMasterPage()
+                    : _placeholderContent(),
           ),
         ],
       ),
