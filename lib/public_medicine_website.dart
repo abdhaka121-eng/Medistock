@@ -953,9 +953,9 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                     final rowCount = (_catalog.length / columns).ceil();
                     final hasInlineDetails = selectedCatalogIndex >= 0;
                     final selectedRow = hasInlineDetails ? selectedCatalogIndex ~/ columns : -1;
-                    if (hasInlineDetails && rowIndex == selectedRow + 1) {
+                    if (hasInlineDetails && rowIndex == selectedRow) {
                       return Padding(
-                        padding: const EdgeInsets.only(top: 12, bottom: 16),
+                        padding: const EdgeInsets.only(bottom: 16),
                         child: TapRegion(
                           groupId: _selected,
                           onTapOutside: (_) => _closeMedicine(),
@@ -963,7 +963,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                         ),
                       );
                     }
-                    final actualRow = hasInlineDetails && rowIndex > selectedRow ? rowIndex - 1 : rowIndex;
+                    final actualRow = hasInlineDetails && rowIndex > selectedRow ? rowIndex : rowIndex;
                     if (actualRow >= rowCount) return const SizedBox.shrink();
                     final start = actualRow * columns;
                     final end = (start + columns).clamp(0, _catalog.length);
@@ -996,8 +996,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                       ),
                     );
                   },
-                  childCount: (_catalog.length / columns).ceil() +
-                      (selectedCatalogIndex >= 0 ? 1 : 0),
+                  childCount: (_catalog.length / columns).ceil(),
                 ),
               ),
             ),
