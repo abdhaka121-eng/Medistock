@@ -1,5 +1,4 @@
 import 'dart:typed_data';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -122,10 +121,6 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   }
 
   Future<void> _analyzeInvoiceImages() async {
-    if (kIsWeb) {
-      _showUploadMessage('বিনামূল্যের অফলাইন ছবি-পড়া সুবিধাটি আপাতত Android অ্যাপে ব্যবহার করুন।');
-      return;
-    }
     final images = _sourceFiles.where((file) =>
         ['jpg', 'jpeg', 'png'].contains(file.extension?.toLowerCase())).toList();
     if (images.isEmpty) {
