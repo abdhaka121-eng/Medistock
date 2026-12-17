@@ -699,53 +699,79 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFDCE7EC)), boxShadow: const [BoxShadow(color: Color(0x08163B4D), blurRadius: 20, offset: Offset(0, 7))]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Spacer(),
-          TextButton.icon(
-            onPressed: () => setState(() => _englishDetails = !_englishDetails),
-            icon: const Icon(Icons.translate_rounded, size: 16),
-            label: Text(_englishDetails ? 'বাংলা' : 'For English'),
-            style: TextButton.styleFrom(foregroundColor: teal),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: const Color(0xFFEAF5F7),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFD1E7E9)),
           ),
-        ]),
-        const SizedBox(height: 4),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 21),
-            const SizedBox(height: 5),
-            Text(_v(item['brand_name']), style: const TextStyle(fontSize: 25, height: 1.2, color: navy, fontWeight: FontWeight.w900)),
-            if (_v(item['dosage_form']).isNotEmpty)
-              Padding(padding: const EdgeInsets.only(top: 5),
-                child: Text(_dosageFormEnglish(item['dosage_form']), style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
-            if (_v(item['generic_name']).isNotEmpty || _v(item['strength']).isNotEmpty)
-              Padding(padding: const EdgeInsets.only(top: 5),
-                child: Text([
-                  _v(item['generic_name']),
-                  _v(item['strength']),
-                ].where((e) => e.isNotEmpty).join(' · '),
-                  style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
-          ])),
-          const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            _priceLine('একক মূল্য', item['unit_mrp']),
-            if (stripPrice != null) ...[
-              const SizedBox(height: 8),
-              _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
-            ],
-            const SizedBox(height: 8),
-            _priceLine('বক্স', item['pack_mrp']),
-          ]),
-        ]),
-        const SizedBox(height: 18),
-        const Divider(color: Color(0xFFEDF1F3)),
-        if (packSize.isNotEmpty) Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(children: [
-            Text(detailLabel('প্যাক সাইজ', 'Pack Size'), style: const TextStyle(color: muted, fontSize: 13)),
-            const Spacer(),
-            Text(packSize, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              IconButton(
+                onPressed: _closeMedicine,
+                tooltip: 'বন্ধ করুন',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.arrow_back_rounded, color: teal, size: 22),
+              ),
+              const Spacer(),
+              TextButton.icon(
+                onPressed: () => setState(() => _englishDetails = !_englishDetails),
+                icon: const Icon(Icons.translate_rounded, size: 16),
+                label: Text(_englishDetails ? 'বাংলা' : 'For English'),
+                style: TextButton.styleFrom(foregroundColor: teal),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 21),
+                const SizedBox(height: 5),
+                Text(_v(item['brand_name']), style: const TextStyle(fontSize: 25, height: 1.2, color: navy, fontWeight: FontWeight.w900)),
+                if (_v(item['dosage_form']).isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 5),
+                    child: Text(_dosageFormEnglish(item['dosage_form']), style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
+                if (_v(item['generic_name']).isNotEmpty || _v(item['strength']).isNotEmpty)
+                  Padding(padding: const EdgeInsets.only(top: 5),
+                    child: Text([
+                      _v(item['generic_name']),
+                      _v(item['strength']),
+                    ].where((e) => e.isNotEmpty).join(' · '),
+                      style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
+              ])),
+              const SizedBox(width: 12),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                _priceLine('একক মূল্য', item['unit_mrp']),
+                if (stripPrice != null) ...[
+                  const SizedBox(height: 8),
+                  _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
+                ],
+                const SizedBox(height: 8),
+                _priceLine('বক্স', item['pack_mrp']),
+              ]),
+            ]),
+            const SizedBox(height: 16),
+            const Divider(color: Color(0xFFD3E4E7), height: 1),
+            if (packSize.isNotEmpty) Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(children: [
+                Text(detailLabel('প্যাক সাইজ', 'Pack Size'), style: const TextStyle(color: muted, fontSize: 13)),
+                const Spacer(),
+                Text(packSize, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
+              ]),
+            ),
+            Align(
+              alignment: Alignment.center,
+              child: Container(
+                width: 42,
+                height: 3,
+                decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(3)),
+              ),
+            ),
           ]),
         ),
+        const SizedBox(height: 16),
         const Divider(color: Color(0xFFEDF1F3)),
         _detailRow(detailLabel('ঔষধের শ্রেণি', 'Therapeutic System'), _systemLabel(item['therapeutic_system'])),
         _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number']),
