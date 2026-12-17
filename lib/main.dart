@@ -887,17 +887,9 @@ class _AdminPasswordResetPageState extends State<AdminPasswordResetPage> {
     });
 
     try {
-      final response = await Supabase.instance.client.functions.invoke(
-        'admin-reset-password',
-        body: {'password': password},
+      await Supabase.instance.client.auth.updateUser(
+        UserAttributes(password: password),
       );
-      final data = response.data;
-      if (response.status != 200 ||
-          data is! Map ||
-          data['success'] != true) {
-        final details = data is Map ? data['error'] : null;
-        throw Exception(details ?? 'পাসওয়ার্ড পরিবর্তন করা যায়নি।');
-      }
 
       if (!mounted) return;
       setState(() {
@@ -906,17 +898,11 @@ class _AdminPasswordResetPageState extends State<AdminPasswordResetPage> {
         _passwordController.clear();
         _confirmController.clear();
       });
-    } on FunctionException catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _success = false;
-        _message = 'সমস্যা: ${e.details ?? e.reasonPhrase ?? 'Function error'}';
-      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _success = false;
-        _message = 'সমস্যা: $e';
+        _message = 'পাসওয়ার্ড পরিবর্তন ব্যর্থ: $e';
       });
     } finally {
       if (mounted) setState(() => _loading = false);
