@@ -1391,6 +1391,9 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                 _v(item['generic_name']), _v(item['strength']),
               ].where((e) => e.isNotEmpty).join(' · '),
                 style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
+            if (companyName.isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(companyName,
+                style: const TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w500))),
           ],
         )),
         const SizedBox(height: 12),
@@ -1408,9 +1411,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           ]);
         }),
         _medicineVariants(),
-        if (companyName.isNotEmpty)
-          infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
-            const Color(0xFFE5F6ED), Icons.factory_outlined),
         if (_systemLabel(item['therapeutic_system']).isNotEmpty)
           infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
             const Color(0xFFE8F1FF), Icons.category_outlined),
@@ -2030,6 +2030,9 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                 _v(item['generic_name']), _v(item['strength']),
               ].where((e) => e.isNotEmpty).join(' · '),
                 style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
+            if (companyName.isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text(companyName,
+                style: const TextStyle(fontSize: 13, color: muted, fontWeight: FontWeight.w500))),
           ],
         )),
         const SizedBox(height: 12),
@@ -2047,9 +2050,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           ]);
         }),
         _medicineVariants(),
-        if (companyName.isNotEmpty)
-          infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
-            const Color(0xFFE5F6ED), Icons.factory_outlined),
         if (_systemLabel(item['therapeutic_system']).isNotEmpty)
           infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
             const Color(0xFFE8F1FF), Icons.category_outlined),
