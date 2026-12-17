@@ -26,6 +26,9 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   int _catalogRequest = 0;
   String? _companyFilter;
   bool _profileLoading = false;
+  List<Map<String, dynamic>> _variants = [];
+  bool _variantsLoading = false;
+  int _variantRequest = 0;
 
   @override
   void initState() {
@@ -290,7 +293,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   void _openMedicine(Map<String, dynamic> item) {
-    setState(() { _selected = item; _results = []; _error = null; });
+    setState(() { _selected = item; _results = []; _error = null; _variants = []; _variantsLoading = true; });
+    _loadMedicineVariants(item);
     FocusScope.of(context).unfocus();
     if (_pageScroll.hasClients) {
       _pageScroll.animateTo(
@@ -355,7 +359,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         if (companyIds.isNotEmpty) 'company_id.in.(' + companyIds.join(',') + ')',
       ].join(',');
       final rows = await Supabase.instance.client.from('medicine_master').select(
-        'id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
+        'id,company_id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
         .eq('is_active', true)
         .eq('data_status', 'verified')
         .not('verified_at', 'is', null)
@@ -374,6 +378,98 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     } finally {
       if (mounted && request == _request) setState(() => _loading = false);
     }
+  }
+
+  String _medicineFamilyKey(Map<String, dynamic> item) {
+    final brand = _v(item['brand_name']).trim().toLowerCase();
+    if (brand.isEmpty) return '';
+    return brand.split(RegExp(r'\\s+')).first.replaceAll(RegExp(r'[^a-z0-9]'), '');
+  }
+
+  Future<void> _loadMedicineVariants(Map<String, dynamic> item) async {
+    final request = ++_variantRequest;
+    final companyId = _v(item['company_id']);
+    final generic = _v(item['generic_name']);
+    final family = _medicineFamilyKey(item);
+    final currentId = _v(item['id']);
+    if (companyId.isEmpty || generic.isEmpty || family.isEmpty) {
+      if (mounted && request == _variantRequest) {
+        setState(() { _variants = []; _variantsLoading = false; });
+      }
+      return;
+    }
+    try {
+      final rows = await Supabase.instance.client
+          .from('medicine_master')
+          .select('id,company_id,brand_name,generic_name,strength,dosage_form,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,verified_at,pharma_companies(name)')
+          .eq('company_id', companyId)
+          .eq('generic_name', generic)
+          .eq('is_active', true)
+          .eq('data_status', 'verified')
+          .not('verified_at', 'is', null)
+          .ilike('brand_name', '$family%')
+          .order('brand_name')
+          .limit(100);
+      if (!mounted || request != _variantRequest) return;
+      final variants = List<Map<String, dynamic>>.from(rows)
+          .where((row) => _v(row['id']) != currentId)
+          .toList();
+      _sortMedicineRows(variants);
+      setState(() { _variants = variants; _variantsLoading = false; });
+    } catch (_) {
+      if (mounted && request == _variantRequest) {
+        setState(() { _variants = []; _variantsLoading = false; });
+      }
+    }
+  }
+
+  Widget _medicineVariants() {
+    if (_variantsLoading) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 14),
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2, color: teal)),
+      );
+    }
+    if (_variants.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('একই ওষুধের অন্যান্য ভেরিয়েন্ট',
+          style: TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 9),
+        ..._variants.map((variant) => Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          decoration: BoxDecoration(
+            color: const Color(0xFFF5FAFA),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFDCEBEC)),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _openMedicine(variant),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              child: Row(children: [
+                const Icon(Icons.medication_outlined, color: teal, size: 20),
+                const SizedBox(width: 10),
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(_v(variant['brand_name']),
+                    style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 3),
+                  Text([
+                    _v(variant['strength']),
+                    _v(variant['dosage_form']),
+                    _v(variant['pack_label']),
+                  ].where((part) => part.isNotEmpty).join(' • '),
+                    style: const TextStyle(color: muted, fontSize: 10)),
+                ])),
+                const Icon(Icons.chevron_right_rounded, color: teal, size: 19),
+              ]),
+            ),
+          ),
+        )),
+      ]),
+    );
   }
 
   String _sortForm(dynamic value) {
@@ -564,13 +660,19 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   String _systemLabel(dynamic value) {
-    switch (_v(value).toLowerCase()) {
-      case 'allopathic': return 'Allopathic';
-      case 'ayurvedic': return 'Ayurvedic';
-      case 'herbal': return 'Herbal';
+    switch (_v(value).trim().toLowerCase()) {
+      case 'allopathic': return 'এলোপ্যাথিক';
+      case 'ayurvedic': return 'আয়ুর্বেদিক';
+      case 'herbal': return 'ভেষজ';
       case 'homeopathic_biochemic':
-      case 'homeopathic_and_biochemic': return 'Homeopathic / Biochemic';
-      case 'unani': return 'Unani';
+      case 'homeopathic_and_biochemic': return 'হোমিওপ্যাথিক / বায়োকেমিক';
+      case 'unani': return 'ইউনানি';
+      case 'non narcotic analgesic': return 'নন-নারকোটিক ব্যথানাশক';
+      case 'aminoglycosides (other antibiotics)': return 'অ্যামিনোগ্লাইকোসাইড অ্যান্টিবায়োটিক';
+      case 'antidiabetic preparations': return 'ডায়াবেটিসের ওষুধ';
+      case 'antihistamine': return 'অ্যান্টিহিস্টামিন';
+      case 'antiparasite preparations': return 'পরজীবীনাশক ওষুধ';
+      case 'calcium preparations': return 'ক্যালসিয়াম প্রস্তুতি';
       default: return _v(value);
     }
   }
@@ -670,7 +772,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           ]),
         ),
         const Divider(color: Color(0xFFEDF1F3)),
-        _detailRow(detailLabel('ঔষধের শ্রেণি', 'Therapeutic System'), _systemLabel(item['therapeutic_system'])),
+        _detailRow('ওষুধের শ্রেণি', _systemLabel(item['therapeutic_system'])),
+        _medicineVariants(),
         _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number']),
         _detailRow(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName),
         _detailRow(detailLabel('ব্যবহার', 'Uses'), item['use_for']),
