@@ -25,7 +25,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   int _catalogRequest = 0;
   String? _companyFilter;
   bool _profileLoading = false;
-  bool _englishDetails = false;
 
   @override
   void initState() {
@@ -580,8 +579,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final stripPrice = unitPaisa != null && unitsPerStrip != null
         ? _formatPaisa(unitPaisa * unitsPerStrip) : null;
     final packSize = _packSizeDisplay(item['pack_label'], item['units_per_pack']);
-    final english = _englishDetails;
-    final detailLabel = (String bn, String en) => english ? en : bn;
+    final detailLabel = (String bn, String en) => bn;
     return Container(
       margin: const EdgeInsets.only(top: 22), padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
@@ -590,12 +588,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         Row(children: [
           IconButton(onPressed: () => setState(() => _selected = null), icon: const Icon(Icons.arrow_back_rounded, color: teal), tooltip: 'ফিরে যান'),
           const Spacer(),
-          TextButton.icon(
-            onPressed: () => setState(() => _englishDetails = !_englishDetails),
-            icon: const Icon(Icons.translate_rounded, size: 16),
-            label: Text(_englishDetails ? 'বাংলা' : 'For English'),
-            style: TextButton.styleFrom(foregroundColor: teal),
-          ),
         ]),
         const SizedBox(height: 4),
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -643,10 +635,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         _detailRow(detailLabel('বিবরণ', 'Description'), item['description']),
         const SizedBox(height: 16),
         Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(12)),
-          child: Text(english
-              ? 'This information is for general awareness only and is not a substitute for diagnosis or treatment. Consult a qualified healthcare professional before using any medicine.'
-              : 'এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
-            style: const TextStyle(color: Color(0xFF795B20), fontSize: 11, height: 1.5))),
+          child: const Text('এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
+            style: TextStyle(color: Color(0xFF795B20), fontSize: 11, height: 1.5))),
       ]),
     );
   }
