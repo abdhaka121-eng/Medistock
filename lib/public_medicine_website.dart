@@ -25,6 +25,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   int _catalogRequest = 0;
   String? _companyFilter;
   bool _profileLoading = false;
+  bool _englishDetails = false;
 
   @override
   void initState() {
@@ -455,10 +456,54 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     }
   }
 
+  String _dosageFormEnglish(dynamic value) {
+    final form = _v(value).toLowerCase();
+    if (form.contains('capsule') || form.contains('ক্যাপসুল')) return 'Capsule';
+    if (form.contains('tablet') || form.contains('ট্যাবলেট')) return 'Tablet';
+    if (form.contains('injection') || form.contains('ইনজেকশন')) return 'Injection';
+    if (form.contains('syrup') || form.contains('সিরাপ')) return 'Syrup';
+    if (form.contains('suspension') || form.contains('সাসপেনশন')) return 'Suspension';
+    if (form.contains('cream') || form.contains('ক্রিম')) return 'Cream';
+    if (form.contains('drop') || form.contains('ড্রপ')) return 'Drop';
+    return _v(value);
+  }
+
+  String _packSizeDisplay(dynamic label, dynamic units) {
+    final match = RegExp(r'(\\d+)\\s*[x×]\\s*(\\d+)', caseSensitive: false)
+        .firstMatch(_v(label));
+    if (match != null) {
+      final packs = int.tryParse(match.group(1)!) ?? 0;
+      final perPack = int.tryParse(match.group(2)!) ?? 0;
+      if (packs > 0 && perPack > 0) return '$packs × $perPack = ${packs * perPack}';
+    }
+    final count = int.tryParse(_v(units));
+    return count == null ? _v(units) : '$count ইউনিট';
+  }
+
+  int? _moneyPaisa(dynamic value) {
+    final raw = _v(value).replaceAll(',', '').replaceAll('৳', '').trim();
+    final match = RegExp(r'^(\\d+)(?:\\.(\\d{1,2}))?$').firstMatch(raw);
+    if (match == null) return null;
+    final whole = int.tryParse(match.group(1)!) ?? 0;
+    final fraction = (match.group(2) ?? '').padRight(2, '0');
+    return whole * 100 + (int.tryParse(fraction) ?? 0);
+  }
+
+  String _formatPaisa(int paisa) =>
+      '৳ ${paisa ~/ 100}.${(paisa % 100).toString().padLeft(2, '0')}';
+
   Widget _details(Map<String, dynamic> item) {
     final company = item['pharma_companies'];
     final companyName = company is Map ? company['name'] : null;
-    final source = _v(item['source_url']).isNotEmpty ? item['source_url'] : (company is Map ? company['source_url'] : null);
+    final packMatch = RegExp(r'(\\d+)\\s*[x×]\\s*(\\d+)', caseSensitive: false)
+        .firstMatch(_v(item['pack_label']));
+    final unitsPerStrip = packMatch == null ? null : int.tryParse(packMatch.group(2)!);
+    final unitPaisa = _moneyPaisa(item['unit_mrp']);
+    final stripPrice = unitPaisa != null && unitsPerStrip != null
+        ? _formatPaisa(unitPaisa * unitsPerStrip) : null;
+    final packSize = _packSizeDisplay(item['pack_label'], item['units_per_pack']);
+    final english = _englishDetails;
+    final detailLabel = (String bn, String en) => english ? en : bn;
     return Container(
       margin: const EdgeInsets.only(top: 22), padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
@@ -467,35 +512,73 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         Row(children: [
           IconButton(onPressed: () => setState(() => _selected = null), icon: const Icon(Icons.arrow_back_rounded, color: teal), tooltip: 'ফিরে যান'),
           const Spacer(),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(color: const Color(0xFFE7F5F1), borderRadius: BorderRadius.circular(20)),
-            child: const Text('যাচাই করা তথ্য', style: TextStyle(color: Color(0xFF16735F), fontSize: 11, fontWeight: FontWeight.w700))),
+          TextButton.icon(
+            onPressed: () => setState(() => _englishDetails = !_englishDetails),
+            icon: const Icon(Icons.translate_rounded, size: 16),
+            label: Text(_englishDetails ? 'বাংলা' : 'For English'),
+            style: TextButton.styleFrom(foregroundColor: teal),
+          ),
         ]),
-        const SizedBox(height: 8),
-        Text(_v(item['brand_name']), style: const TextStyle(fontSize: 25, height: 1.2, color: navy, fontWeight: FontWeight.w900)),
-        if (_v(item['generic_name']).isNotEmpty) Padding(padding: const EdgeInsets.only(top: 7),
-          child: Text(_v(item['generic_name']), style: const TextStyle(fontSize: 15, color: muted, fontWeight: FontWeight.w600))),
-        const SizedBox(height: 18), const Divider(color: Color(0xFFEDF1F3)),
-        _detailRow('মাত্রা', item['strength']),
-        _detailRow('ওষুধের ধরন', item['dosage_form']),
-        _detailRow('ঔষধের শ্রেণি', _systemLabel(item['therapeutic_system'])),
-        _detailRow('নিবন্ধন নম্বর (DAR)', item['registration_number']),
-        _detailRow('তথ্যের উৎস', item['source_name']),
-        _detailRow('প্রস্তুতকারক প্রতিষ্ঠান', companyName),
-        _detailRow('ব্যবহার', item['use_for']),
-        _detailRow('বিবরণ', item['description']),
-        _detailRow('প্যাকের নাম', item['pack_label']),
-        _detailRow('প্যাকের পরিমাণ', item['units_per_pack']),
-        _detailRow('প্রতি এককের খুচরা মূল্য', _money(item['unit_mrp'])),
-        _detailRow('প্যাকের খুচরা মূল্য', _money(item['pack_mrp'])),
-        if (source != null && source.toString().startsWith('https://')) Padding(
-          padding: const EdgeInsets.only(top: 12), child: SelectableText('তথ্যের উৎস: ' + source.toString(), style: const TextStyle(color: teal, fontSize: 11))),
+        const SizedBox(height: 4),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 21),
+            const SizedBox(height: 5),
+            Text(_v(item['brand_name']), style: const TextStyle(fontSize: 25, height: 1.2, color: navy, fontWeight: FontWeight.w900)),
+            if (_v(item['dosage_form']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 5),
+                child: Text(_dosageFormEnglish(item['dosage_form']), style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
+            if (_v(item['generic_name']).isNotEmpty || _v(item['strength']).isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 5),
+                child: Text([
+                  _v(item['generic_name']),
+                  _v(item['strength']),
+                ].where((e) => e.isNotEmpty).join(' · '),
+                  style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
+          ])),
+          const SizedBox(width: 12),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            _priceLine('ইউনিট', item['unit_mrp']),
+            if (stripPrice != null) ...[
+              const SizedBox(height: 8),
+              _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
+            ],
+            const SizedBox(height: 8),
+            _priceLine('বক্স', item['pack_mrp']),
+          ]),
+        ]),
+        const SizedBox(height: 18),
+        const Divider(color: Color(0xFFEDF1F3)),
+        if (packSize.isNotEmpty) Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(children: [
+            Text(detailLabel('প্যাক সাইজ', 'Pack Size'), style: const TextStyle(color: muted, fontSize: 13)),
+            const Spacer(),
+            Text(packSize, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+        const Divider(color: Color(0xFFEDF1F3)),
+        _detailRow(detailLabel('ঔষধের শ্রেণি', 'Therapeutic System'), _systemLabel(item['therapeutic_system'])),
+        _detailRow(detailLabel('নিবন্ধন নম্বর (DAR)', 'Registration Number (DAR)'), item['registration_number']),
+        _detailRow(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName),
+        _detailRow(detailLabel('ব্যবহার', 'Uses'), item['use_for']),
+        _detailRow(detailLabel('বিবরণ', 'Description'), item['description']),
         const SizedBox(height: 16),
         Container(padding: const EdgeInsets.all(13), decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(12)),
-          child: const Text('এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
-            style: TextStyle(color: Color(0xFF795B20), fontSize: 11, height: 1.5))),
+          child: Text(english
+              ? 'This information is for general awareness only and is not a substitute for diagnosis or treatment. Consult a qualified healthcare professional before using any medicine.'
+              : 'এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
+            style: const TextStyle(color: Color(0xFF795B20), fontSize: 11, height: 1.5))),
       ]),
     );
+  }
+
+  Widget _priceLine(String label, dynamic value) {
+    final amount = _v(value).isEmpty ? 'তথ্য নেই' : '৳ ${_v(value)}';
+    return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+      Text(amount, style: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w900)),
+      Text(label, style: const TextStyle(color: muted, fontSize: 10)),
+    ]);
   }
 
   Widget _pill(IconData icon, String label) => Container(
