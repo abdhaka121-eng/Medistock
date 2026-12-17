@@ -832,7 +832,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               _searchBox(),
               _suggestions(),
               if (_selected != null && (!showCatalog || selectedCatalogIndex < 0))
-                TapRegion(onTapOutside: (_) => _closeMedicine(), child: _details(_selected!)),
+                TapRegion(groupId: _selected, onTapOutside: (_) => _closeMedicine(), child: _details(_selected!)),
             ]))))),
         if (showCatalog) ...[
           SliverToBoxAdapter(child: Padding(
@@ -905,6 +905,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                       return Padding(
                         padding: const EdgeInsets.only(top: 12, bottom: 16),
                         child: TapRegion(
+                          groupId: _selected,
                           onTapOutside: (_) => _closeMedicine(),
                           child: _details(_selected!),
                         ),
