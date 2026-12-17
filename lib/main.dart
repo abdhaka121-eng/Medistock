@@ -595,7 +595,9 @@ class AuthGate extends StatelessWidget {
 
             final profile = profileSnapshot.data;
 
-            if (profile == null || profile['is_active'] != true) {
+            if (profile == null ||
+                profile['is_active'] != true ||
+                profile['role']?.toString().toLowerCase() != 'admin') {
               return const AccessProblemPage(
                 message:
                     'আপনার অ্যাকাউন্ট সক্রিয় নয় অথবা Admin Profile পাওয়া যায়নি।',
