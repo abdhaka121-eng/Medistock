@@ -506,7 +506,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           SliverToBoxAdapter(child: SizedBox(
             height: 143,
             child: _companies.isEmpty
-              ? const Center(child: Text('যাচাইকৃত কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12)))
+              ? const Center(child: Text('কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12)))
               : ListView.separated(
                   padding: EdgeInsets.symmetric(horizontal: horizontal),
                   scrollDirection: Axis.horizontal,
