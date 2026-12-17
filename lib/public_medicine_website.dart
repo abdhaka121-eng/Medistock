@@ -294,13 +294,20 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   void _openMedicine(Map<String, dynamic> item) {
-    setState(() { _selected = item; _results = []; _error = null; _variants = []; _variantsLoading = true; });
-    _loadMedicineVariants(item);
+    // Reset the existing page position BEFORE replacing the visible content.
+    // Resetting after layout can be clamped to a different extent for each item.
     FocusScope.of(context).unfocus();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_pageScroll.hasClients) return;
+    if (_pageScroll.hasClients) {
       _pageScroll.jumpTo(0);
+    }
+    setState(() {
+      _selected = item;
+      _results = [];
+      _error = null;
+      _variants = [];
+      _variantsLoading = true;
     });
+    _loadMedicineVariants(item);
   }
 
   void _changed(String value) {
