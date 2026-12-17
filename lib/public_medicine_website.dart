@@ -399,9 +399,9 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final request = ++_variantRequest;
     final companyId = _v(item['company_id']);
     final generic = _v(item['generic_name']);
-    final family = _medicineFamilyKey(item);
+    final brandName = _v(item['brand_name']).trim();
     final currentId = _v(item['id']);
-    if (companyId.isEmpty || generic.isEmpty || family.isEmpty) {
+    if (companyId.isEmpty || generic.isEmpty || brandName.isEmpty) {
       if (mounted && request == _variantRequest) {
         setState(() { _variants = []; _variantsLoading = false; });
       }
@@ -416,7 +416,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           .eq('is_active', true)
           .eq('data_status', 'verified')
           .not('verified_at', 'is', null)
-          .ilike('brand_name', '$family%')
+          .ilike('brand_name', brandName)
           .order('brand_name')
           .limit(100);
       if (!mounted || request != _variantRequest) return;
@@ -797,6 +797,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             ),
           ]),
         ),
+        _medicineVariants(),
         const SizedBox(height: 16),
         const Divider(color: Color(0xFFEDF1F3)),
         _detailRow(detailLabel('ঔষধের শ্রেণি', 'Therapeutic System'), _systemLabel(item['therapeutic_system'])),
@@ -951,48 +952,38 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                 delegate: SliverChildBuilderDelegate(
                   (context, rowIndex) {
                     final rowCount = (_catalog.length / columns).ceil();
-                    final hasInlineDetails = selectedCatalogIndex >= 0;
-                    final selectedRow = hasInlineDetails ? selectedCatalogIndex ~/ columns : -1;
-                    if (hasInlineDetails && rowIndex == selectedRow) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 16),
-                        child: TapRegion(
-                          groupId: _selected,
-                          onTapOutside: (_) => _closeMedicine(),
-                          child: _details(_selected!),
-                        ),
-                      );
-                    }
-                    final actualRow = hasInlineDetails && rowIndex > selectedRow ? rowIndex : rowIndex;
-                    if (actualRow >= rowCount) return const SizedBox.shrink();
-                    final start = actualRow * columns;
+                    if (rowIndex >= rowCount) return const SizedBox.shrink();
+                    final start = rowIndex * columns;
                     final end = (start + columns).clamp(0, _catalog.length);
+                    final rowHasSelection = selectedCatalogIndex >= start && selectedCatalogIndex < end;
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 13),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (var itemIndex = start; itemIndex < end; itemIndex++) ...[
-                            if (itemIndex > start) const SizedBox(width: 13),
-                            Expanded(
-                              child: SizedBox(
-                                height: 224,
-                                child: Center(
-                                  child: ConstrainedBox(
-                                    constraints: const BoxConstraints(maxWidth: 360),
-                                    child: SizedBox.expand(
-                                      child: _productCard(_catalog[itemIndex], itemIndex),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final tileWidth = (constraints.maxWidth - 13 * (columns - 1)) / columns;
+                          return Wrap(
+                            spacing: 13,
+                            runSpacing: 13,
+                            children: [
+                              for (var itemIndex = start; itemIndex < end; itemIndex++) ...[
+                                SizedBox(
+                                  width: tileWidth,
+                                  height: 224,
+                                  child: _productCard(_catalog[itemIndex], itemIndex),
+                                ),
+                                if (rowHasSelection && itemIndex == selectedCatalogIndex)
+                                  SizedBox(
+                                    width: constraints.maxWidth,
+                                    child: TapRegion(
+                                      groupId: _selected,
+                                      onTapOutside: (_) => _closeMedicine(),
+                                      child: _details(_selected!),
                                     ),
                                   ),
-                                ),
-                              ),
-                            ),
-                          ],
-                          for (var empty = end - start; empty < columns; empty++) ...[
-                            if (empty > 0) const SizedBox(width: 13),
-                            const Expanded(child: SizedBox(height: 224)),
-                          ],
-                        ],
+                              ],
+                            ],
+                          );
+                        },
                       ),
                     );
                   },
