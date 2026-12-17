@@ -51,7 +51,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   void _changed(String value) {
     _timer?.cancel();
     final ms = (_cfg['debounceMilliseconds'] as num?)?.toInt() ?? 250;
-    _timer = Timer(Duration(milliseconds: ms.clamp(0, 1500)), _runSearch);
+    _timer = Timer(Duration(milliseconds: ms.clamp(0, 1500).toInt()), _runSearch);
   }
 
   Future<void> _runSearch() async {
@@ -76,7 +76,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
         q = q.or('brand_name.ilike.%' + term + '%,generic_name.ilike.%' + term + '%');
       }
       final n = (_cfg['suggestionLimit'] as num?)?.toInt() ?? 12;
-      final data = await q.eq('is_active', true).order('brand_name').limit(n.clamp(1, 50));
+      final data = await q.eq('is_active', true).order('brand_name').limit(n.clamp(1, 50).toInt());
       if (!mounted) return;
       setState(() {
         _results = List<Map<String, dynamic>>.from(data);
