@@ -11,6 +11,7 @@ class PublicMedicineWebsite extends StatefulWidget {
 class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   final _search = TextEditingController();
   final _focus = FocusNode();
+  final _pageScroll = ScrollController();
   Timer? _timer;
   bool _loading = false;
   String? _error;
@@ -233,10 +234,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final colors = const [Color(0xFFEAF5F4), Color(0xFFEEF2FF), Color(0xFFFFF3E8), Color(0xFFF2EDFF)];
     return InkWell(
       borderRadius: BorderRadius.circular(18),
-      onTap: () {
-        setState(() { _selected = item; _results = []; _error = null; });
-        FocusScope.of(context).unfocus();
-      },
+      onTap: () => _openMedicine(item),
       child: Container(
         padding: const EdgeInsets.all(15),
         decoration: BoxDecoration(
@@ -287,7 +285,20 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     _timer?.cancel();
     _search.dispose();
     _focus.dispose();
+    _pageScroll.dispose();
     super.dispose();
+  }
+
+  void _openMedicine(Map<String, dynamic> item) {
+    setState(() { _selected = item; _results = []; _error = null; });
+    FocusScope.of(context).unfocus();
+    if (_pageScroll.hasClients) {
+      _pageScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 280),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   void _changed(String value) {
@@ -496,7 +507,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     return Material(
       color: Colors.white,
       child: InkWell(
-        onTap: () { setState(() { _selected = item; _results = []; _error = null; }); FocusScope.of(context).unfocus(); },
+        onTap: () => _openMedicine(item),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 15),
           child: Row(children: [
@@ -698,7 +709,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final heading = _companyFilter == null ? 'বাংলাদেশের ওষুধের ক্যাটালগ' : 'নির্বাচিত প্রতিষ্ঠানের ওষুধ';
     return Scaffold(
       backgroundColor: const Color(0xFFF4F7FA),
-      body: SafeArea(child: CustomScrollView(slivers: [
+      body: SafeArea(child: CustomScrollView(controller: _pageScroll, slivers: [
         SliverToBoxAdapter(child: Container(
           color: Colors.white,
           padding: EdgeInsets.symmetric(horizontal: horizontal, vertical: 15),
