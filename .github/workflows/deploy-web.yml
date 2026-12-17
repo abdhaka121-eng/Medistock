@@ -32,6 +32,33 @@ jobs:
       - name: Enable Flutter Web
         run: flutter create --platforms=web .
 
+      - name: Enable browser OCR engine
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("web/index.html")
+          html = path.read_text()
+          marker = "<!-- MEDISTOCK_BROWSER_OCR -->"
+          if marker not in html:
+              scripts = """<!-- MEDISTOCK_BROWSER_OCR -->
+          <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+          <script>
+            window.mediStockOcrBase64 = async function (base64) {
+              if (!window.Tesseract) {
+                throw new Error('OCR ইঞ্জিন লোড হয়নি। ইন্টারনেট সংযোগ পরীক্ষা করুন।');
+              }
+              const binary = atob(base64);
+              const bytes = new Uint8Array(binary.length);
+              for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+              const result = await Tesseract.recognize(new Blob([bytes]), 'eng');
+              return result.data.text || '';
+            };
+          </script>
+          """
+              html = html.replace("</head>", scripts + "\\n</head>")
+              path.write_text(html)
+          PY
+
       - name: Install dependencies
         run: flutter pub get
 
