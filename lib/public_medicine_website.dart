@@ -699,6 +699,22 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
         border: Border.all(color: const Color(0xFFDCE7EC)), boxShadow: const [BoxShadow(color: Color(0x08163B4D), blurRadius: 20, offset: Offset(0, 7))]),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          IconButton(
+            onPressed: _closeMedicine,
+            tooltip: 'বন্ধ করুন',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.arrow_back_rounded, color: teal, size: 22),
+          ),
+          const Spacer(),
+          TextButton.icon(
+            onPressed: () => setState(() => _englishDetails = !_englishDetails),
+            icon: const Icon(Icons.translate_rounded, size: 16),
+            label: Text(_englishDetails ? 'বাংলা' : 'For English'),
+            style: TextButton.styleFrom(foregroundColor: teal),
+          ),
+        ]),
+        const SizedBox(height: 6),
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
@@ -708,22 +724,6 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             border: Border.all(color: const Color(0xFFD1E7E9)),
           ),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              IconButton(
-                onPressed: _closeMedicine,
-                tooltip: 'বন্ধ করুন',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(Icons.arrow_back_rounded, color: teal, size: 22),
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: () => setState(() => _englishDetails = !_englishDetails),
-                icon: const Icon(Icons.translate_rounded, size: 16),
-                label: Text(_englishDetails ? 'বাংলা' : 'For English'),
-                style: TextButton.styleFrom(foregroundColor: teal),
-              ),
-            ]),
-            const SizedBox(height: 4),
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 21),
