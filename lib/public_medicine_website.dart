@@ -215,10 +215,12 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
 
   void _changed(String value) {
     _timer?.cancel();
+    _request++;
     if (value.trim().isEmpty) {
       setState(() { _results = []; _selected = null; _error = null; _loading = false; });
       return;
     }
+    setState(() { _loading = true; _error = null; _selected = null; });
     _timer = Timer(const Duration(milliseconds: 280), () => _find(value));
   }
 
@@ -228,12 +230,39 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final request = ++_request;
     setState(() { _loading = true; _error = null; _selected = null; });
     try {
+      // Match company names as well as medicine fields in the same smart search.
+      List<String> companyIds = [];
+      try {
+        final companies = await Supabase.instance.client
+            .from('pharma_companies')
+            .select('id')
+            .eq('is_active', true)
+            .not('verified_at', 'is', null)
+            .ilike('name', '%$term%')
+            .limit(100);
+        companyIds = List<Map<String, dynamic>>.from(companies)
+            .map((row) => row['id'].toString())
+            .where((id) => id.isNotEmpty)
+            .toList();
+      } catch (_) {
+        // Medicine-name search remains available if company lookup is unavailable.
+      }
+      if (!mounted || request != _request) return;
+      final filters = <String>[
+        'brand_name.ilike.%$term%',
+        'generic_name.ilike.%$term%',
+        'strength.ilike.%$term%',
+        'dosage_form.ilike.%$term%',
+        'use_for.ilike.%$term%',
+        'description.ilike.%$term%',
+        if (companyIds.isNotEmpty) 'company_id.in.(' + companyIds.join(',') + ')',
+      ].join(',');
       final rows = await Supabase.instance.client.from('medicine_master').select(
         'id,brand_name,generic_name,strength,dosage_form,description,use_for,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
         .eq('is_active', true)
         .eq('data_status', 'verified')
         .not('verified_at', 'is', null)
-        .or('brand_name.ilike.%$term%,generic_name.ilike.%$term%,strength.ilike.%$term%,dosage_form.ilike.%$term%,use_for.ilike.%$term%')
+        .or(filters)
         .order('brand_name')
         .limit(15);
       if (!mounted || request != _request) return;
