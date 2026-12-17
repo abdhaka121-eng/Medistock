@@ -319,6 +319,128 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   }
 
 
+
+  Future<void> _manageCompanies() async {
+    if (!_isAdmin) return;
+    Future<List<Map<String, dynamic>>> loadRows() async {
+      final rows = await Supabase.instance.client.from('pharma_companies')
+          .select('id,name,display_order,is_active')
+          .order('display_order').order('name');
+      return List<Map<String, dynamic>>.from(rows);
+    }
+
+    Future<void> editCompany(Map<String, dynamic>? company, StateSetter refresh,
+        List<Map<String, dynamic>> rows) async {
+      final controller = TextEditingController(text: company?['name']?.toString() ?? '');
+      final formKey = GlobalKey<FormState>();
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: Text(company == null ? 'কোম্পানি যোগ করুন' : 'কোম্পানির নাম সম্পাদনা'),
+        content: Form(key: formKey, child: TextFormField(
+          controller: controller, autofocus: true, maxLength: 160,
+          decoration: const InputDecoration(labelText: 'কোম্পানির নাম', border: OutlineInputBorder()),
+          validator: (v) => (v == null || v.trim().isEmpty) ? 'কোম্পানির নাম লিখুন' : null,
+        )),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('বাতিল')),
+          FilledButton(onPressed: () async {
+            if (!formKey.currentState!.validate()) return;
+            final name = controller.text.trim();
+            try {
+              final db = Supabase.instance.client;
+              if (company == null) {
+                await db.from('pharma_companies').insert({
+                  'name': name, 'display_order': rows.length + 1,
+                  'source_name': 'Admin added',
+                });
+              } else {
+                await db.from('pharma_companies').update({
+                  'name': name, 'updated_at': DateTime.now().toUtc().toIso8601String(),
+                }).eq('id', company['id']);
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+              rows
+                ..clear()
+                ..addAll(await loadRows());
+              refresh(() {});
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('কোম্পানির তথ্য সংরক্ষণ হয়েছে।')));
+            } catch (e) {
+              if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('সংরক্ষণ হয়নি: ${e.toString()}')));
+            }
+          }, child: const Text('সংরক্ষণ')),
+        ],
+      ));
+      controller.dispose();
+    }
+
+    try {
+      final rows = await loadRows();
+      if (!mounted) return;
+      await showDialog<void>(context: context, builder: (dialogContext) =>
+        StatefulBuilder(builder: (dialogContext, refresh) => AlertDialog(
+          title: const Text('ফার্মাসিউটিক্যাল কোম্পানি ব্যবস্থাপনা'),
+          content: SizedBox(width: 560, height: 520, child: Column(children: [
+            const Text('টেনে ধরে কোম্পানির ক্রম সাজাও। এই ক্রম Web-এও দেখা যাবে।',
+              style: TextStyle(fontSize: 12, color: Color(0xFF627D98))),
+            const SizedBox(height: 10),
+            Expanded(child: rows.isEmpty
+              ? const Center(child: Text('কোনো কোম্পানি নেই।'))
+              : ReorderableListView.builder(
+                itemCount: rows.length,
+                onReorder: (oldIndex, newIndex) async {
+                  if (newIndex > oldIndex) newIndex--;
+                  final moved = rows.removeAt(oldIndex);
+                  rows.insert(newIndex, moved);
+                  refresh(() {});
+                  try {
+                    final db = Supabase.instance.client;
+                    for (var i = 0; i < rows.length; i++) {
+                      await db.from('pharma_companies').update({
+                        'display_order': i + 1,
+                        'updated_at': DateTime.now().toUtc().toIso8601String(),
+                      }).eq('id', rows[i]['id']);
+                    }
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Web প্রদর্শনের ক্রম সংরক্ষণ হয়েছে।')));
+                  } catch (e) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('ক্রম সংরক্ষণ হয়নি: ${e.toString()}')));
+                    final restored = await loadRows();
+                    rows..clear()..addAll(restored);
+                    refresh(() {});
+                  }
+                },
+                itemBuilder: (ctx, i) {
+                  final item = rows[i];
+                  return ListTile(
+                    key: ValueKey(item['id']),
+                    leading: CircleAvatar(radius: 15, child: Text('${i + 1}', style: const TextStyle(fontSize: 11))),
+                    title: Text(item['name'].toString(), maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+                    subtitle: Text(item['is_active'] == true ? 'Web-এ সক্রিয়' : 'Web-এ লুকানো',
+                      style: const TextStyle(fontSize: 10)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(tooltip: 'নাম সম্পাদনা', onPressed: () => editCompany(item, refresh, rows),
+                        icon: const Icon(Icons.edit_outlined, size: 19)),
+                      const Icon(Icons.drag_handle_rounded, color: Colors.blueGrey),
+                    ]),
+                  );
+                },
+              )),
+          ])),
+          actions: [
+            TextButton.icon(onPressed: () => editCompany(null, refresh, rows),
+              icon: const Icon(Icons.add), label: const Text('কোম্পানি যোগ')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('বন্ধ করুন')),
+          ],
+        )));
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('কোম্পানির তালিকা লোড হয়নি: ${e.toString()}')));
+    }
+  }
+
   bool _disabled(String m) {
     if (m == 'brand') return _cfg['brandEnabled'] != true;
     if (m == 'generic') return _cfg['genericEnabled'] != true;
@@ -414,6 +536,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       backgroundColor: const Color(0xFFF3F6F8),
       appBar: AppBar(title: const Text('ওষুধের Master তালিকা'), backgroundColor: const Color(0xFF102A43), foregroundColor: Colors.white,
         actions: [
+          if (_isAdmin) IconButton(tooltip: 'কোম্পানি ব্যবস্থাপনা', onPressed: _manageCompanies, icon: const Icon(Icons.business_outlined)),
           if (_isAdmin) IconButton(tooltip: 'DGDA-র ফ্রি ডেটা আমদানি', onPressed: _importingDataset ? null : _importBdmeddata, icon: const Icon(Icons.cloud_download_outlined)),
           if (_isAdmin) IconButton(tooltip: 'ওষুধ যোগ করুন', onPressed: () => _editMedicine(), icon: const Icon(Icons.add_circle_outline_rounded)),
           if (_isAdmin) IconButton(tooltip: 'সার্চ সেটিংস', onPressed: _editSettings, icon: const Icon(Icons.tune_rounded)),
