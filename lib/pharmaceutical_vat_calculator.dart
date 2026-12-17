@@ -106,7 +106,7 @@ class _PharmaceuticalVatCalculatorState
                 SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    'Pharmaceutical VAT হিসাব',
+                    'Pharmaceutical Tax হিসাব',
                     style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
@@ -114,7 +114,7 @@ class _PharmaceuticalVatCalculatorState
                     ),
                   ),
                 ),
-                Chip(label: Text('৫% VAT')),
+                Chip(label: Text('৫% Tax')),
               ],
             ),
             const SizedBox(height: 12),
@@ -155,7 +155,7 @@ class _PharmaceuticalVatCalculatorState
             const Divider(height: 24),
             _resultRow('Total TP', _tpPaisa),
             _resultRow('Company Payable', _companyPayablePaisa),
-            _resultRow('VAT (৫%)', _vatPaisa),
+            _resultRow('Tax (৫%)', _vatPaisa),
             _resultRow('MediStock Payable', _medistockPayablePaisa,
                 strong: true),
             const SizedBox(height: 6),
