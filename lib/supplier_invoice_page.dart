@@ -140,9 +140,9 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     final recognized = <String>[];
     try {
       for (final file in images) {
-        final path = file.path;
-        if (path == null || path.isEmpty) continue;
-        final text = await readInvoiceText(path);
+        final bytes = file.bytes;
+        if (bytes == null || bytes.isEmpty) continue;
+        final text = await readInvoiceTextFromBytes(bytes);
         if (text.trim().isNotEmpty) {
           recognized.add('--- ' + file.name + ' ---\n' + text.trim());
         }
