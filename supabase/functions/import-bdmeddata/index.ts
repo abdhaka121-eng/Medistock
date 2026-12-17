@@ -106,11 +106,12 @@ Deno.serve(async (req: Request) => {
     let skipped = 0;
     for (const row of rows as Record<string, unknown>[]) {
       const brand = value(row, "Brand Name", "brand_name", "Brand");
-      if (!brand) { skipped++; continue; }
       const companyName = value(row, "Name of the Pharmaceutical", "Pharmaceutical", "Company", "manufacturer");
       const generic = requested === "allopathic"
         ? value(row, "Generic Name", "generic_name", "Generic")
         : value(row, "Generic Name and Strength", "Generic Name", "generic_name", "Generic");
+      const displayName = brand || generic;
+      if (!displayName) { skipped++; continue; }
       const strength = requested === "allopathic" ? value(row, "Strength", "strength") : "";
       const form = value(row, "Dosage Description", "Dosages", "Dosage Form", "Dosage", "dosage_form");
       const price = requested === "allopathic"
@@ -127,8 +128,10 @@ Deno.serve(async (req: Request) => {
           : `bdmeddata|${system}|${fallbackKey}`;
 
       payload.push({
-        source_key: sourceKey, company_id: companyId, brand_name: brand,
-        generic_name: generic || null, strength: strength || null, dosage_form: form || null,
+        source_key: sourceKey, company_id: companyId, brand_name: displayName,
+        generic_name: generic || null,
+        description: brand ? null : 'DGDA তালিকায় ব্র্যান্ড নাম উল্লেখ নেই; জেনেরিক নাম তালিকার নাম হিসেবে দেখানো হয়েছে।',
+        strength: strength || null, dosage_form: form || null,
         registration_number: registration || null, pack_mrp: price, use_for: useFor || null, therapeutic_system: system,
         source_name: SOURCE_NAME, source_url: DATASET_DOI, source_updated_at: null,
         verified_at: now, data_status: "verified", is_active: true, updated_at: now,
