@@ -40,7 +40,10 @@ class MediStockApp extends StatelessWidget {
       routes: {
         '/admin': (context) => const AuthGate(),
       },
-      home: Uri.base.queryParameters['admin'] == '1'
+      // GitHub Pages serves a generated /admin/index.html entry point.
+      // Keep the public catalogue as the default, login-free landing page.
+      home: (Uri.base.path == '/Medistock/admin' ||
+              Uri.base.path == '/Medistock/admin/')
           ? const AuthGate()
           : const PublicMedicineWebsite(),
     );
