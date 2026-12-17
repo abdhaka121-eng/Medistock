@@ -740,26 +740,31 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                     ].where((e) => e.isNotEmpty).join(' · '),
                       style: const TextStyle(fontSize: 12, color: muted, fontWeight: FontWeight.w600))),
               ])),
-              const SizedBox(width: 12),
-              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                _priceLine('একক মূল্য', item['unit_mrp']),
-                if (stripPrice != null) ...[
-                  const SizedBox(height: 8),
-                  _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', '')),
-                ],
-                const SizedBox(height: 8),
-                _priceLine('বক্স মূল্য', item['pack_mrp']),
-              ]),
             ]),
             const SizedBox(height: 16),
             const Divider(color: Color(0xFFD3E4E7), height: 1),
-            if (packSize.isNotEmpty) Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: Row(children: [
-                Text(detailLabel('(বক্স সাইজ)', '(Box Size)'), style: const TextStyle(color: muted, fontSize: 13)),
-                const Spacer(),
-                Text(packSize, style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
-              ]),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _priceLine('একক মূল্য', item['unit_mrp'])),
+                  if (stripPrice != null)
+                    Expanded(child: _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', ''))),
+                  Expanded(child: _priceLine('বক্স মূল্য', item['pack_mrp'])),
+                  Expanded(child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(packSize.isEmpty ? 'তথ্য নেই' : packSize,
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
+                      Text(detailLabel('(বক্স সাইজ)', '(Box Size)'),
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(color: muted, fontSize: 10)),
+                    ],
+                  )),
+                ],
+              ),
             ),
             Align(
               alignment: Alignment.center,
