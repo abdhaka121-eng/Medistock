@@ -9,6 +9,20 @@ create table if not exists public.mobile_login_attempts (
 
 alter table public.mobile_login_attempts enable row level security;
 
+-- Backfill the existing Super Admin and other existing phone-auth accounts.
+-- Preserve already-entered profile phone values.
+update public.profiles p
+set phone = case
+  when u.phone like '01%' then '+88' || u.phone
+  when u.phone like '8801%' then '+' || u.phone
+  else u.phone
+end
+from auth.users u
+where u.id = p.id
+  and (p.phone is null or p.phone = '')
+  and u.phone is not null
+  and u.phone <> '';
+
 create or replace function public.consume_mobile_login_attempt(p_phone_hash text)
 returns boolean
 language plpgsql
@@ -18,40 +32,33 @@ as $$
 declare
   v_attempt public.mobile_login_attempts%rowtype;
 begin
-  select * into v_attempt
-  from public.mobile_login_attempts
-  where phone_hash = p_phone_hash
-  for update;
+  insert into public.mobile_login_attempts(phone_hash, attempts, window_started_at)
+  values (p_phone_hash, 1, now())
+  on conflict (phone_hash) do update
+  set
+    attempts = case
+      when public.mobile_login_attempts.window_started_at < now() - interval '15 minutes'
+        then 1
+      else public.mobile_login_attempts.attempts + 1
+    end,
+    window_started_at = case
+      when public.mobile_login_attempts.window_started_at < now() - interval '15 minutes'
+        then now()
+      else public.mobile_login_attempts.window_started_at
+    end,
+    blocked_until = case
+      when public.mobile_login_attempts.blocked_until > now()
+        then public.mobile_login_attempts.blocked_until
+      when public.mobile_login_attempts.window_started_at < now() - interval '15 minutes'
+        then null
+      when public.mobile_login_attempts.attempts >= 5
+        then now() + interval '15 minutes'
+      else public.mobile_login_attempts.blocked_until
+    end
+  returning * into v_attempt;
 
-  if not found then
-    insert into public.mobile_login_attempts(phone_hash, attempts, window_started_at)
-    values (p_phone_hash, 1, now());
-    return true;
-  end if;
-
-  if v_attempt.blocked_until is not null and v_attempt.blocked_until > now() then
-    return false;
-  end if;
-
-  if v_attempt.window_started_at < now() - interval '15 minutes' then
-    update public.mobile_login_attempts
-    set attempts = 1, window_started_at = now(), blocked_until = null
-    where phone_hash = p_phone_hash;
-    return true;
-  end if;
-
-  if v_attempt.attempts >= 5 then
-    update public.mobile_login_attempts
-    set blocked_until = now() + interval '15 minutes'
-    where phone_hash = p_phone_hash;
-    return false;
-  end if;
-
-  update public.mobile_login_attempts
-  set attempts = attempts + 1
-  where phone_hash = p_phone_hash;
-
-  return true;
+  return v_attempt.attempts <= 5
+    and (v_attempt.blocked_until is null or v_attempt.blocked_until <= now());
 end;
 $$;
 
