@@ -27,24 +27,28 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
-          candidates = [
+          gradle_file = next((p for p in (
               Path("android/app/build.gradle.kts"),
               Path("android/app/build.gradle"),
-          ]
-          gradle_file = next((p for p in candidates if p.exists()), None)
+          ) if p.exists()), None)
           if gradle_file is None:
               raise SystemExit("Android app Gradle file was not generated")
 
-          source = gradle_file.read_text()
+          lines = gradle_file.read_text().splitlines()
+          changed_sdk = False
+          for i, line in enumerate(lines):
+              trimmed = line.strip()
+              if trimmed.startswith("compileSdk =") or trimmed.startswith("compileSdkVersion ") or trimmed.startswith("compileSdk "):
+                  indent = line[:len(line) - len(line.lstrip())]
+                  key = "compileSdk =" if gradle_file.suffix == ".kts" else ("compileSdkVersion " if trimmed.startswith("compileSdkVersion ") else "compileSdk ")
+                  lines[i] = indent + key + "36"
+                  changed_sdk = True
+                  break
+          if not changed_sdk:
+              raise SystemExit("Could not find compileSdk declaration to update")
+
           if gradle_file.suffix == ".kts":
-              source, count = re.subn(
-                  r"(?m)^([ \\t]*)compileSdk\\s*=\\s*[^\\n]+",
-                  r"\\g<1>compileSdk = 36",
-                  source,
-                  count=1,
-              )
               dependencies = [
                   'implementation("com.google.mlkit:text-recognition-chinese:16.0.1")',
                   'implementation("com.google.mlkit:text-recognition-devanagari:16.0.1")',
@@ -52,19 +56,6 @@ jobs:
                   'implementation("com.google.mlkit:text-recognition-korean:16.0.1")',
               ]
           else:
-              source, count = re.subn(
-                  r"(?m)^([ \\t]*)compileSdkVersion\\s+[^\\n]+",
-                  r"\\g<1>compileSdkVersion 36",
-                  source,
-                  count=1,
-              )
-              if count == 0:
-                  source, count = re.subn(
-                      r"(?m)^([ \\t]*)compileSdk\\s+[^\\n]+",
-                      r"\\g<1>compileSdk 36",
-                      source,
-                      count=1,
-                  )
               dependencies = [
                   "implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'",
                   "implementation 'com.google.mlkit:text-recognition-devanagari:16.0.1'",
@@ -72,20 +63,14 @@ jobs:
                   "implementation 'com.google.mlkit:text-recognition-korean:16.0.1'",
               ]
 
-          if count == 0:
-              raise SystemExit("Could not find compileSdk declaration to update")
-
+          block = "dependencies {" + chr(10) + chr(10).join("    " + item for item in dependencies) + chr(10) + "}"
+          source = chr(10).join(lines)
           if "dependencies {" in source:
-              source = source.replace(
-                  "dependencies {",
-                  "dependencies {\\n    " + "\\n    ".join(dependencies),
-                  1,
-              )
+              source = source.replace("dependencies {", block, 1)
           else:
-              source += "\\ndependencies {\\n    " + "\\n    ".join(dependencies) + "\\n}\\n"
-
+              source += chr(10) + chr(10) + block + chr(10)
           gradle_file.write_text(source)
-          print(f"Configured {gradle_file} with compileSdk 36 and ML Kit script dependencies")
+          print(f"Configured {gradle_file}: compileSdk 36 and ML Kit script dependencies")
           PY
 
       - name: Install dependencies
