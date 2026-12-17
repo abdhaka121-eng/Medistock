@@ -396,11 +396,56 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   String _brandFamilyKey(String value) {
-    var brand = value.trim().toLowerCase().replaceAll(RegExp(r'\\s+'), ' ');
-    // Treat strength suffixes and common dosage-form suffixes as options
-    // of the same displayed brand (e.g. Napa 10, Napa 20, Napa Inj).
+    var brand = value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    // Strength and dosage-form suffixes are options of the same brand.
     brand = brand.replaceFirst(
-      RegExp(r'\\s+\\d+(?:[.,]\\d+)?\\s*(?:mg|mcg|µg|g|ml|iu)?\\s*
+      RegExp(r'\s+\d+(?:[.,]\d+)?\s*(?:mg|mcg|µg|g|ml|iu)?\s*$', caseSensitive: false),
+      '',
+    );
+    brand = brand.replaceFirst(
+      RegExp(r'\s+(?:inj(?:ection)?|tab(?:let)?|cap(?:sule)?|syr(?:up)?|susp(?:ension)?)\s*$',
+          caseSensitive: false),
+      '',
+    );
+    return brand.trim();
+  }
+
+  Future<void> _loadMedicineVariants(Map<String, dynamic> item) async {
+    final request = ++_variantRequest;
+    final companyId = _v(item['company_id']);
+    final familyKey = _brandFamilyKey(_v(item['brand_name']));
+    final currentId = _v(item['id']);
+    if (companyId.isEmpty || familyKey.isEmpty) {
+      if (mounted && request == _variantRequest) {
+        setState(() { _variants = []; _variantsLoading = false; });
+      }
+      return;
+    }
+    try {
+      final rows = await Supabase.instance.client
+          .from('medicine_master')
+          .select('id,company_id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
+          .eq('company_id', companyId)
+          .eq('is_active', true)
+          .eq('data_status', 'verified')
+          .not('verified_at', 'is', null)
+          .ilike('brand_name', '$familyKey%')
+          .order('brand_name')
+          .limit(100);
+      if (!mounted || request != _variantRequest) return;
+      final variants = List<Map<String, dynamic>>.from(rows)
+          .where((row) =>
+              _v(row['id']) != currentId &&
+              _brandFamilyKey(_v(row['brand_name'])) == familyKey)
+          .toList();
+      _sortMedicineRows(variants);
+      setState(() { _variants = variants; _variantsLoading = false; });
+    } catch (_) {
+      if (mounted && request == _variantRequest) {
+        setState(() { _variants = []; _variantsLoading = false; });
+      }
+    }
+  }
 
   Widget _medicineVariants() {
     if (_variantsLoading) {
