@@ -694,6 +694,25 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final packSize = _packSizeDisplay(item['pack_label'], item['units_per_pack']);
     final english = _englishDetails;
     final detailLabel = (String bn, String en) => english ? en : bn;
+    Widget metricTile(String label, String value) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFDCE9EB)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(value, textAlign: TextAlign.center,
+            style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w900)),
+          const SizedBox(height: 4),
+          Text(label, textAlign: TextAlign.center,
+            style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
     return Container(
       margin: const EdgeInsets.only(top: 22), padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(20),
@@ -745,25 +764,27 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             const Divider(color: Color(0xFFD3E4E7), height: 1),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: _priceLine('একক মূল্য', item['unit_mrp'])),
-                  if (stripPrice != null)
-                    Expanded(child: _priceLine('স্ট্রিপ', stripPrice.replaceFirst('৳ ', ''))),
-                  Expanded(child: _priceLine('বক্স মূল্য', item['pack_mrp'])),
-                  Expanded(child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final tileWidth = (constraints.maxWidth - 10) / 2;
+                  final unitAmount = _v(item['unit_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ${_v(item['unit_mrp'])}';
+                  final stripAmount = stripPrice == null ? '' : '৳ ${stripPrice.replaceFirst('৳ ', '')}';
+                  final boxAmount = _v(item['pack_mrp']).isEmpty ? 'তথ্য নেই' : '৳ ${_v(item['pack_mrp'])}';
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
                     children: [
-                      Text(packSize.isEmpty ? 'তথ্য নেই' : packSize,
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(color: navy, fontSize: 14, fontWeight: FontWeight.w800)),
-                      Text(detailLabel('(বক্স সাইজ)', '(Box Size)'),
-                        textAlign: TextAlign.end,
-                        style: const TextStyle(color: muted, fontSize: 10)),
+                      SizedBox(width: tileWidth, child: metricTile('একক মূল্য', unitAmount)),
+                      if (stripPrice != null)
+                        SizedBox(width: tileWidth, child: metricTile('স্ট্রিপ', stripAmount)),
+                      SizedBox(width: tileWidth, child: metricTile('বক্স মূল্য', boxAmount)),
+                      SizedBox(width: tileWidth, child: metricTile(
+                        detailLabel('(বক্স সাইজ)', '(Box Size)'),
+                        packSize.isEmpty ? 'তথ্য নেই' : packSize,
+                      )),
                     ],
-                  )),
-                ],
+                  );
+                },
               ),
             ),
             Align(
