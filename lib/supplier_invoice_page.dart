@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:printing/printing.dart';
 import 'package:screenshot/screenshot.dart';
-import 'package:share_plus/share_plus.dart';
+
+import 'package:file_saver/file_saver.dart';
 
 import 'supplier_invoice_totals.dart';
 
@@ -139,7 +139,17 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           ),
         ),
       );
-      await Printing.sharePdf(bytes: await doc.save(), filename: 'medistock_invoice.pdf');
+      await FileSaver.instance.saveToDownloads(
+        name: 'medistock_invoice',
+        bytes: await doc.save(),
+        fileExtension: 'pdf',
+        mimeType: MimeType.pdf,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('PDF ডাউনলোড শুরু হয়েছে।')),
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _error = 'PDF তৈরি করা যায়নি: $e');
     } finally {
@@ -181,9 +191,17 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       final decoded = img.decodeImage(pngBytes);
       if (decoded == null) throw Exception('ইনভয়েস ছবিটি পড়া যায়নি।');
       final jpgBytes = Uint8List.fromList(img.encodeJpg(decoded, quality: 92));
-      await Share.shareXFiles([
-        XFile.fromData(jpgBytes, mimeType: 'image/jpeg', name: 'medistock_invoice.jpg'),
-      ], text: 'MediStock Supplier Invoice');
+      await FileSaver.instance.saveToDownloads(
+        name: 'medistock_invoice',
+        bytes: jpgBytes,
+        fileExtension: 'jpg',
+        mimeType: MimeType.jpeg,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('JPG ডাউনলোড শুরু হয়েছে।')),
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _error = 'JPG তৈরি করা যায়নি: $e');
     } finally {
@@ -319,12 +337,12 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             FilledButton.icon(
               onPressed: _busy ? null : _exportPdf,
               icon: const Icon(Icons.picture_as_pdf),
-              label: const Text('A4 PDF'),
+              label: const Text('PDF ডাউনলোড'),
             ),
             OutlinedButton.icon(
               onPressed: _busy ? null : _exportJpg,
               icon: const Icon(Icons.image_outlined),
-              label: const Text('JPG'),
+              label: const Text('JPG ডাউনলোড'),
             ),
           ]),
           if (_busy) const Padding(
