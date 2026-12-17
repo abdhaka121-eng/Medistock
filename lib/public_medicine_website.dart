@@ -462,7 +462,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           style: TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         LayoutBuilder(builder: (context, constraints) {
-          final tileWidth = (constraints.maxWidth - 8) / 2;
+          final columns = _variants.length > 4 ? 3 : 2;
+          final tileWidth = (constraints.maxWidth - 8 * (columns - 1)) / columns;
           const colors = [Color(0xFFE7F4FF), Color(0xFFFFF0E4), Color(0xFFE9F7EF), Color(0xFFF1EBFF)];
           return Wrap(spacing: 8, runSpacing: 8, children: [
             for (var i = 0; i < _variants.length; i++)
