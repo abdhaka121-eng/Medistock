@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'dart:js_interop';
 
 @JS('window.mediStockOcrBase64')
