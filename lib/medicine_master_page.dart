@@ -12,7 +12,8 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   final _search = TextEditingController();
   Timer? _timer;
   String _mode = 'default';
-  bool _loading = false, _isAdmin = false;
+  bool _loading = false, _isAdmin = false, _importingDataset = false;
+  String? _importProgress;
   String? _error;
   List<Map<String, dynamic>> _results = [];
   Map<String, dynamic> _cfg = {
@@ -101,6 +102,60 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       _runSearch();
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সেটিংস সংরক্ষণ হয়নি: ' + e.toString())));
+    }
+  }
+
+  Future<void> _importBdmeddata() async {
+    if (_importingDataset) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('বিনামূল্যের ওষুধের ডেটাসেট আমদানি'),
+        content: const Text('DGDA-র ডিসেম্বর ২০২৫ snapshot থেকে Allopathic, Ayurvedic, Herbal, Homeopathic/Biochemic ও Unani ওষুধের নাম, জেনেরিক, শক্তি, dosage form, কোম্পানি এবং যেখানে আছে MRP আমদানি হবে। উৎস: BDMedData (CC0)।'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('বাতিল')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('আমদানি শুরু')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    const systems = <String>[
+      'allopathic', 'ayurvedic', 'herbal', 'homeopathic_and_biochemic', 'unani',
+    ];
+    var totalMedicines = 0;
+    var totalCompanies = 0;
+    setState(() { _importingDataset = true; _importProgress = 'আমদানি শুরু হচ্ছে…'; });
+    try {
+      for (var i = 0; i < systems.length; i++) {
+        final system = systems[i];
+        if (mounted) setState(() => _importProgress = 'ডেটা আনা হচ্ছে: ${system.replaceAll('_', ' ')} (${i + 1}/${systems.length})');
+        final response = await Supabase.instance.client.functions.invoke(
+          'import-bdmeddata',
+          body: {'system': system},
+        );
+        if (response.status < 200 || response.status >= 300) {
+          throw Exception(response.data?.toString() ?? 'Import failed: HTTP ${response.status}');
+        }
+        final data = response.data;
+        if (data is Map) {
+          totalMedicines += int.tryParse(data['medicines_imported_or_updated'].toString()) ?? 0;
+          totalCompanies += int.tryParse(data['companies_added'].toString()) ?? 0;
+          if (data['success'] != true) throw Exception(data['error']?.toString() ?? 'Import failed');
+        }
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('আমদানি সম্পন্ন: ${totalMedicines}টি ওষুধ, ${totalCompanies}টি নতুন কোম্পানি।'),
+        duration: const Duration(seconds: 6),
+      ));
+      _runSearch();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ডেটা আমদানি সম্পূর্ণ হয়নি: ${e.toString()}'), duration: const Duration(seconds: 8)),
+      );
+    } finally {
+      if (mounted) setState(() { _importingDataset = false; _importProgress = null; });
     }
   }
 
@@ -359,10 +414,17 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       backgroundColor: const Color(0xFFF3F6F8),
       appBar: AppBar(title: const Text('ওষুধের Master তালিকা'), backgroundColor: const Color(0xFF102A43), foregroundColor: Colors.white,
         actions: [
+          if (_isAdmin) IconButton(tooltip: 'DGDA-র ফ্রি ডেটা আমদানি', onPressed: _importingDataset ? null : _importBdmeddata, icon: const Icon(Icons.cloud_download_outlined)),
           if (_isAdmin) IconButton(tooltip: 'ওষুধ যোগ করুন', onPressed: () => _editMedicine(), icon: const Icon(Icons.add_circle_outline_rounded)),
           if (_isAdmin) IconButton(tooltip: 'সার্চ সেটিংস', onPressed: _editSettings, icon: const Icon(Icons.tune_rounded)),
         ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (_importingDataset) Card(color: const Color(0xFFE8F5F4), child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_importProgress ?? 'ডেটা আমদানি হচ্ছে…', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8), const LinearProgressIndicator(),
+        ]))),
+        const Text('ডেটা উৎস: BDMedData — DGDA snapshot (ডিসেম্বর ২০২৫), CC0 লাইসেন্স। অনুপস্থিত তথ্য ফাঁকা রাখা হয়; MRP কেবল উৎসে থাকলে যোগ হয়।', style: TextStyle(fontSize: 10, color: Color(0xFF627D98))),
+        const SizedBox(height: 10),
         Row(children: [
           Expanded(child: TextField(controller: _search, onChanged: _changed, textInputAction: TextInputAction.search,
             onSubmitted: (_) { _timer?.cancel(); _runSearch(); },
