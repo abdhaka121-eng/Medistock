@@ -1,6 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -40,6 +42,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   final _invoiceNumber = TextEditingController();
   final _companyPayable = TextEditingController();
   final _screenshot = ScreenshotController();
+  final ImagePicker _imagePicker = ImagePicker();
+  final List<PlatformFile> _sourceFiles = [];
   final List<_InvoiceLine> _lines = [_InvoiceLine()];
   String? _error;
   bool _busy = false;
@@ -53,6 +57,168 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       line.dispose();
     }
     super.dispose();
+  }
+
+
+  Future<void> _takeInvoicePhoto() async {
+    try {
+      final photo = await _imagePicker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 92,
+        maxWidth: 2400,
+      );
+      if (photo == null) return;
+      final bytes = await photo.readAsBytes();
+      if (bytes.length > 15 * 1024 * 1024) {
+        _showUploadMessage('ছবিটি ১৫ MB-এর বেশি। একটু ছোট করে আবার তুলুন।');
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _sourceFiles.add(PlatformFile(
+          name: photo.name.isEmpty ? 'invoice_photo.jpg' : photo.name,
+          size: bytes.length,
+          bytes: bytes,
+        ));
+      });
+    } catch (e) {
+      _showUploadMessage('ক্যামেরা চালু করা যায়নি: $e');
+    }
+  }
+
+  Future<void> _pickInvoiceFiles() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        allowMultiple: true,
+        withData: true,
+      );
+      if (result == null) return;
+      final accepted = result.files.where((file) =>
+          file.bytes != null && file.size <= 20 * 1024 * 1024).toList();
+      if (accepted.length != result.files.length) {
+        _showUploadMessage('২০ MB-এর বেশি বা পড়া যায়নি এমন ফাইল বাদ দেওয়া হয়েছে।');
+      }
+      if (!mounted || accepted.isEmpty) return;
+      setState(() => _sourceFiles.addAll(accepted));
+    } catch (e) {
+      _showUploadMessage('ফাইল নেওয়া যায়নি: $e');
+    }
+  }
+
+  void _removeSourceFile(int index) {
+    setState(() => _sourceFiles.removeAt(index));
+  }
+
+  void _showUploadMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Widget _invoiceUploadBox() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF7FBFC),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFB8D9DC), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            Icon(Icons.document_scanner_outlined, color: Color(0xFF087F8C)),
+            SizedBox(width: 9),
+            Expanded(child: Text('বিলের ছবি / PDF আপলোড',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800,
+                    color: Color(0xFF102A43)))),
+          ]),
+          const SizedBox(height: 6),
+          const Text(
+            'ক্যামেরায় বিলের ছবি তুলুন অথবা ফোন/কম্পিউটার থেকে PDF বা ছবি নির্বাচন করুন।',
+            style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF627D98)),
+          ),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _busy ? null : _takeInvoicePhoto,
+                icon: const Icon(Icons.camera_alt_rounded),
+                label: const Text('ক্যামেরা'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF087F8C),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+              ),
+            ),
+            const SizedBox(width: 9),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _pickInvoiceFiles,
+                icon: const Icon(Icons.folder_open_rounded),
+                label: const Text('ছবি / PDF'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                ),
+              ),
+            ),
+          ]),
+          if (_sourceFiles.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Text('নির্বাচিত ফাইল • ${_sourceFiles.length}টি',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            for (var i = 0; i < _sourceFiles.length; i++)
+              Container(
+                margin: const EdgeInsets.only(bottom: 7),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: const Color(0xFFE3EAF0)),
+                ),
+                child: Row(children: [
+                  if (_sourceFiles[i].extension?.toLowerCase() == 'pdf')
+                    const Icon(Icons.picture_as_pdf_rounded,
+                        color: Color(0xFFC2413B), size: 30)
+                  else
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.memory(
+                        _sourceFiles[i].bytes!,
+                        width: 42, height: 42, fit: BoxFit.cover,
+                      ),
+                    ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_sourceFiles[i].name,
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      Text('${(_sourceFiles[i].size / 1024).toStringAsFixed(0)} KB',
+                          style: const TextStyle(fontSize: 10, color: Color(0xFF829AB1))),
+                    ],
+                  )),
+                  IconButton(
+                    tooltip: 'ফাইল বাদ দিন',
+                    onPressed: _busy ? null : () => _removeSourceFile(i),
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                  ),
+                ]),
+              ),
+          ],
+          const SizedBox(height: 5),
+          const Text(
+            'পরিষ্কার, সোজা ও সম্পূর্ণ বিলের ছবি দিন। একাধিক পৃষ্ঠা আলাদা ফাইল হিসেবে যোগ করুন।',
+            style: TextStyle(fontSize: 10, color: Color(0xFF829AB1)),
+          ),
+        ],
+      ),
+    );
   }
 
   int? _lineTotal(_InvoiceLine line) {
@@ -294,6 +460,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _invoiceUploadBox(),
+          const SizedBox(height: 16),
           _field(_supplier, 'Supplier Name'),
           const SizedBox(height: 10),
           _field(_invoiceNumber, 'Invoice Number'),

@@ -7,6 +7,7 @@ import 'medicine_master_page.dart';
 import 'user_management_page.dart';
 import 'pharmaceutical_vat_calculator.dart';
 import 'supplier_invoice_page.dart';
+import 'public_medicine_website.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -36,7 +37,15 @@ class MediStockApp extends StatelessWidget {
         scaffoldBackgroundColor: const Color(0xFFF3F6F8),
         fontFamily: 'Roboto',
       ),
-      home: const AuthGate(),
+      routes: {
+        '/admin': (context) => const AuthGate(),
+      },
+      // GitHub Pages serves a generated /admin/index.html entry point.
+      // Keep the public catalogue as the default, login-free landing page.
+      home: (Uri.base.path == '/Medistock/admin' ||
+              Uri.base.path == '/Medistock/admin/')
+          ? const AuthGate()
+          : const PublicMedicineWebsite(),
     );
   }
 }

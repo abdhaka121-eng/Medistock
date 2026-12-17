@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - public-medicine-website
   workflow_dispatch:
 
 permissions:
@@ -36,6 +37,11 @@ jobs:
 
       - name: Build Web
         run: flutter build web --release --base-href "/Medistock/"
+
+      - name: Create separate Admin URL entry point
+        run: |
+          mkdir -p build/web/admin
+          cp build/web/index.html build/web/admin/index.html
 
       - name: Add .nojekyll
         run: touch build/web/.nojekyll
