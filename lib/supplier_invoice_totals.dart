@@ -1,7 +1,7 @@
 /// Exact supplier-invoice money calculations.
 ///
 /// All monetary values are stored as integer paisa. No binary floating-point
-/// values are used. VAT is calculated on the invoice's aggregate TP and is
+/// values are used. Tax is calculated on the invoice's aggregate TP and is
 /// rounded once, half-up, at the final BDT currency boundary.
 class SupplierInvoiceTotals {
   const SupplierInvoiceTotals._({
@@ -24,7 +24,7 @@ class SupplierInvoiceTotals {
       throw ArgumentError('Invoice amounts cannot be negative.');
     }
 
-    // 5% VAT, rounded half-up once to the final 2-decimal currency value.
+    // 5% Tax, rounded half-up once to the final 2-decimal currency value.
     final vat = (totalTpPaisa * 5 + 50) ~/ 100;
     return SupplierInvoiceTotals._(
       totalTpPaisa: totalTpPaisa,
@@ -34,7 +34,7 @@ class SupplierInvoiceTotals {
     );
   }
 
-  /// True when VAT + MediStock Payable exactly equals Company Payable.
+  /// True when Tax + MediStock Payable exactly equals Company Payable.
   bool get reconciles =>
       vatPaisa + medistockPayablePaisa == companyPayablePaisa;
 
