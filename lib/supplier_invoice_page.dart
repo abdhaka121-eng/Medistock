@@ -1,0 +1,337 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:screenshot/screenshot.dart';
+import 'package:share_plus/share_plus.dart';
+
+import 'supplier_invoice_totals.dart';
+
+class SupplierInvoicePage extends StatefulWidget {
+  const SupplierInvoicePage({super.key});
+
+  @override
+  State<SupplierInvoicePage> createState() => _SupplierInvoicePageState();
+}
+
+class _InvoiceLine {
+  _InvoiceLine()
+      : name = TextEditingController(),
+        quantity = TextEditingController(text: '1'),
+        unitTp = TextEditingController();
+
+  final TextEditingController name;
+  final TextEditingController quantity;
+  final TextEditingController unitTp;
+
+  void dispose() {
+    name.dispose();
+    quantity.dispose();
+    unitTp.dispose();
+  }
+}
+
+class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
+  final _supplier = TextEditingController();
+  final _invoiceNumber = TextEditingController();
+  final _companyPayable = TextEditingController();
+  final _screenshot = ScreenshotController();
+  final List<_InvoiceLine> _lines = [_InvoiceLine()];
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _supplier.dispose();
+    _invoiceNumber.dispose();
+    _companyPayable.dispose();
+    for (final line in _lines) {
+      line.dispose();
+    }
+    super.dispose();
+  }
+
+  int? _lineTotal(_InvoiceLine line) {
+    final qty = int.tryParse(line.quantity.text.trim());
+    final unit = _tryParsePaisa(line.unitTp.text);
+    if (qty == null || qty <= 0 || unit == null || unit < 0) return null;
+    return qty * unit;
+  }
+
+  int? _tryParsePaisa(String value) {
+    try {
+      return SupplierInvoiceTotals.parsePaisa(value);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  int get _totalTpPaisa => _lines.fold<int>(
+        0,
+        (sum, line) => sum + (_lineTotal(line) ?? 0),
+      );
+
+  SupplierInvoiceTotals? get _totals {
+    final payable = _tryParsePaisa(_companyPayable.text);
+    if (payable == null || _lines.any((line) => _lineTotal(line) == null)) {
+      return null;
+    }
+    try {
+      return SupplierInvoiceTotals.calculate(
+        totalTpPaisa: _totalTpPaisa,
+        companyPayablePaisa: payable,
+      );
+    } on ArgumentError {
+      return null;
+    }
+  }
+
+  String _money(int value) => 'BDT ${SupplierInvoiceTotals.formatPaisa(value)}';
+
+  void _refresh() => setState(() => _error = null);
+
+  Future<void> _exportPdf() async {
+    final totals = _totals;
+    if (totals == null) {
+      setState(() => _error = 'সকল পণ্যের নাম, পরিমাণ, TP এবং Company Payable সঠিকভাবে দিন।');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final doc = pw.Document();
+      doc.addPage(
+        pw.Page(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          build: (context) => pw.Column(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              pw.Text('MEDISTOCK - SUPPLIER INVOICE',
+                  style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
+              pw.SizedBox(height: 14),
+              pw.Text('Supplier: ${_supplier.text.trim()}'),
+              pw.Text('Invoice No: ${_invoiceNumber.text.trim()}'),
+              pw.SizedBox(height: 20),
+              pw.TableHelper.fromTextArray(
+                headers: ['Product', 'Qty', 'Unit TP (BDT)', 'Total TP (BDT)'],
+                data: _lines.map((line) => [
+                  line.name.text.trim(),
+                  line.quantity.text.trim(),
+                  line.unitTp.text.trim(),
+                  SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!),
+                ]).toList(),
+                headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                cellStyle: const pw.TextStyle(fontSize: 9),
+              ),
+              pw.Spacer(),
+              pw.Divider(),
+              _pdfTotal('Total TP', _money(totals.totalTpPaisa)),
+              _pdfTotal('Company Payable', _money(totals.companyPayablePaisa)),
+              _pdfTotal('VAT (5%)', _money(totals.vatPaisa)),
+              _pdfTotal('MediStock Payable', _money(totals.medistockPayablePaisa), bold: true),
+              pw.SizedBox(height: 8),
+              pw.Text('Reconciliation: VAT + MediStock Payable = Company Payable',
+                  style: const pw.TextStyle(fontSize: 8)),
+            ],
+          ),
+        ),
+      );
+      await Printing.sharePdf(bytes: await doc.save(), filename: 'medistock_invoice.pdf');
+    } catch (e) {
+      if (mounted) setState(() => _error = 'PDF তৈরি করা যায়নি: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  pw.Widget _pdfTotal(String label, String value, {bool bold = false}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 4),
+      child: pw.Row(
+        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+        children: [
+          pw.Text(label, style: pw.TextStyle(fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+          pw.Text(value, style: pw.TextStyle(fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportJpg() async {
+    final totals = _totals;
+    if (totals == null) {
+      setState(() => _error = 'JPG তৈরির আগে ইনভয়েসের সব তথ্য সঠিকভাবে পূরণ করুন।');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final imageBytes = await _screenshot.captureFromWidget(
+        InheritedTheme.captureAll(
+          context,
+          Material(
+            color: Colors.white,
+            child: SizedBox(width: 794, child: _invoicePreview(totals)),
+          ),
+        ),
+        pixelRatio: 2,
+      );
+      await Share.shareXFiles([
+        XFile.fromData(Uint8List.fromList(imageBytes), mimeType: 'image/jpeg', name: 'medistock_invoice.jpg'),
+      ], text: 'MediStock Supplier Invoice');
+    } catch (e) {
+      if (mounted) setState(() => _error = 'JPG তৈরি করা যায়নি: $e');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _invoicePreview(SupplierInvoiceTotals totals) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('MEDISTOCK - SUPPLIER INVOICE',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF102A43))),
+          const SizedBox(height: 12),
+          Text('Supplier: ${_supplier.text.trim()}'),
+          Text('Invoice No: ${_invoiceNumber.text.trim()}'),
+          const SizedBox(height: 18),
+          const Divider(),
+          const Row(children: [
+            Expanded(flex: 4, child: Text('Product', style: TextStyle(fontWeight: FontWeight.bold))),
+            Expanded(child: Text('Qty', textAlign: TextAlign.end)),
+            Expanded(flex: 2, child: Text('Total TP', textAlign: TextAlign.end)),
+          ]),
+          const Divider(),
+          for (final line in _lines)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(children: [
+                Expanded(flex: 4, child: Text(line.name.text.trim())),
+                Expanded(child: Text(line.quantity.text.trim(), textAlign: TextAlign.end)),
+                Expanded(flex: 2, child: Text(SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!), textAlign: TextAlign.end)),
+              ]),
+            ),
+          const Divider(),
+          _previewTotal('Total TP', totals.totalTpPaisa),
+          _previewTotal('Company Payable', totals.companyPayablePaisa),
+          _previewTotal('VAT (5%)', totals.vatPaisa),
+          _previewTotal('MediStock Payable', totals.medistockPayablePaisa, bold: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _previewTotal(String label, int value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(children: [
+        Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal))),
+        Text(_money(value), style: TextStyle(fontWeight: bold ? FontWeight.bold : FontWeight.normal)),
+      ]),
+    );
+  }
+
+  Widget _field(TextEditingController controller, String label, {bool decimal = false}) {
+    return TextField(
+      controller: controller,
+      onChanged: (_) => _refresh(),
+      keyboardType: decimal ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totals = _totals;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Supplier Invoice')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _field(_supplier, 'Supplier Name'),
+          const SizedBox(height: 10),
+          _field(_invoiceNumber, 'Invoice Number'),
+          const SizedBox(height: 18),
+          const Text('পণ্যের বিবরণ', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 10),
+          for (var i = 0; i < _lines.length; i++)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(children: [
+                  _field(_lines[i].name, 'Product Name'),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(child: _field(_lines[i].quantity, 'Quantity')),
+                    const SizedBox(width: 8),
+                    Expanded(child: _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true)),
+                  ]),
+                  if (_lines.length > 1)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton.icon(
+                        onPressed: () {
+                          setState(() {
+                            _lines.removeAt(i).dispose();
+                          });
+                        },
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Remove'),
+                      ),
+                    ),
+                ]),
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: () => setState(() => _lines.add(_InvoiceLine())),
+            icon: const Icon(Icons.add),
+            label: const Text('আরও পণ্য যোগ করুন'),
+          ),
+          const SizedBox(height: 12),
+          _field(_companyPayable, 'Company Payable (BDT)', decimal: true),
+          const SizedBox(height: 14),
+          if (totals != null) ...[
+            _previewTotal('Total TP', totals.totalTpPaisa),
+            _previewTotal('VAT (5%)', totals.vatPaisa),
+            _previewTotal('Company Payable', totals.companyPayablePaisa),
+            _previewTotal('MediStock Payable', totals.medistockPayablePaisa, bold: true),
+            Text(
+              totals.reconciles ? 'হিসাব মিলেছে ✓' : 'হিসাব মেলেনি',
+              style: TextStyle(color: totals.reconciles ? Colors.green : Colors.red, fontWeight: FontWeight.bold),
+            ),
+          ],
+          if (_error != null) Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(_error!, style: const TextStyle(color: Colors.red)),
+          ),
+          const SizedBox(height: 16),
+          Wrap(spacing: 10, runSpacing: 10, children: [
+            FilledButton.icon(
+              onPressed: _busy ? null : _exportPdf,
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('A4 PDF'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _exportJpg,
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('JPG'),
+            ),
+          ]),
+          if (_busy) const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          ),
+          const SizedBox(height: 12),
+          const Text('মুদ্রার হিসাব integer paisa-তে করা হয়; float/double ব্যবহার করা হয় না। VAT একবারই চূড়ান্ত ২ দশমিক স্থানে round করা হয়।',
+              style: TextStyle(fontSize: 11, color: Color(0xFF627D98))),
+        ],
+      ),
+    );
+  }
+}
