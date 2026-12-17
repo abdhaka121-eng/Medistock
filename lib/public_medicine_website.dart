@@ -40,7 +40,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   Future<void> _find(String raw) async {
-    final term = raw.replaceAll(RegExp(r'[,()%_*]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    final term = raw.replaceAll(RegExp(r'[^a-zA-Z0-9\u0980-\u09FF\s-]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (term.isEmpty) return;
     final request = ++_request;
     setState(() { _loading = true; _error = null; _selected = null; });
