@@ -110,7 +110,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       'generic_name': TextEditingController(text: item?['generic_name']?.toString() ?? ''),
       'strength': TextEditingController(text: item?['strength']?.toString() ?? ''),
       'dosage_form': TextEditingController(text: item?['dosage_form']?.toString() ?? ''),
-      'company': TextEditingController(text: (item?['pharma_companies'] is Map ? item?['pharma_companies']['name'] : '')?.toString() ?? ''),
+      'company': TextEditingController(text: ((item?['pharma_companies'] is Map) ? (item?['pharma_companies'] as Map)['name'] : '')?.toString() ?? ''),
       'use_for': TextEditingController(text: item?['use_for']?.toString() ?? ''),
       'description': TextEditingController(text: item?['description']?.toString() ?? ''),
       'unit_mrp': TextEditingController(text: item?['unit_mrp']?.toString() ?? ''),
