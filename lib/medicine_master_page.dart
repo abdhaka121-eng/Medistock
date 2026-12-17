@@ -1,252 +1,220 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class MedicineMasterPage extends StatefulWidget {
   const MedicineMasterPage({super.key});
-
   @override
   State<MedicineMasterPage> createState() => _MedicineMasterPageState();
 }
 
 class _MedicineMasterPageState extends State<MedicineMasterPage> {
-  final _searchController = TextEditingController();
-  String _mode = 'brand';
-  bool _loading = false;
+  final _search = TextEditingController();
+  Timer? _timer;
+  String _mode = 'default';
+  bool _loading = false, _isAdmin = false;
   String? _error;
   List<Map<String, dynamic>> _results = [];
+  Map<String, dynamic> _cfg = {
+    'defaultLabel': 'Default', 'brandLabel': 'Brand',
+    'genericLabel': 'Generic', 'indicationLabel': 'Indication',
+    'brandEnabled': true, 'genericEnabled': true, 'indicationEnabled': true,
+    'hintText': 'ওষুধের English নাম অথবা Generic নাম লিখুন',
+    'minCharacters': 1, 'suggestionLimit': 12, 'debounceMilliseconds': 250,
+  };
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+  void initState() { super.initState(); _loadSettings(); }
+
+  @override
+  void dispose() { _timer?.cancel(); _search.dispose(); super.dispose(); }
+
+  Future<void> _loadSettings() async {
+    try {
+      final db = Supabase.instance.client;
+      final user = db.auth.currentUser;
+      if (user != null) {
+        final p = await db.from('profiles').select('role,is_active').eq('id', user.id).maybeSingle();
+        _isAdmin = p != null && p['is_active'] == true &&
+          ['admin', 'super_admin'].contains(p['role'].toString().toLowerCase());
+      }
+      final row = await db.from('app_settings').select('setting_value')
+        .eq('setting_key', 'medicine_search').maybeSingle();
+      if (row != null && row['setting_value'] is Map) {
+        _cfg = {..._cfg, ...Map<String, dynamic>.from(row['setting_value'])};
+      }
+      _mode = 'default';
+      if (mounted) setState(() {});
+    } catch (_) {}
   }
 
-  Future<void> _search() async {
-    final term = _searchController.text.trim();
+  void _changed(String value) {
+    _timer?.cancel();
+    final ms = (_cfg['debounceMilliseconds'] as num?)?.toInt() ?? 250;
+    _timer = Timer(Duration(milliseconds: ms.clamp(0, 1500)), _runSearch);
+  }
 
-    if (term.isEmpty) {
-      setState(() {
-        _results = [];
-        _error = 'ওষুধ, জেনেরিক অথবা কোম্পানির নাম লিখুন।';
-      });
+  Future<void> _runSearch() async {
+    final term = _search.text.trim();
+    final min = (_cfg['minCharacters'] as num?)?.toInt() ?? 1;
+    if (term.length < min) {
+      if (mounted) setState(() { _results = []; _error = null; _loading = false; });
       return;
     }
-
-    setState(() {
-      _loading = true;
-      _error = null;
-      _results = [];
-    });
-
+    setState(() { _loading = true; _error = null; });
     try {
-      dynamic request = Supabase.instance.client
-          .from('medicine_master')
-          .select(
-            'id, brand_name, generic_name, strength, dosage_form, '
-            'registration_number, barcode, pack_label, units_per_pack, '
-            'unit_mrp, pack_mrp, description, therapeutic_system, use_for, '
-            'data_status, pharma_companies(name)',
-          );
-
+      dynamic q = Supabase.instance.client.from('medicine_master').select(
+        'id,brand_name,generic_name,strength,dosage_form,use_for,unit_mrp,pack_mrp,pharma_companies(name)');
       if (_mode == 'brand') {
-        request = request.ilike('brand_name', '%$term%');
+        q = q.ilike('brand_name', '%' + term + '%');
       } else if (_mode == 'generic') {
-        request = request.ilike('generic_name', '%$term%');
+        q = q.ilike('generic_name', '%' + term + '%');
+      } else if (_mode == 'indication') {
+        q = q.ilike('use_for', '%' + term + '%');
       } else {
-        request = request.ilike('pharma_companies.name', '%$term%');
+        // Default always searches Product/Brand Name and Generic Name together.
+        q = q.or('brand_name.ilike.%' + term + '%,generic_name.ilike.%' + term + '%');
       }
-
-      final response = await request
-          .eq('is_active', true)
-          .order('brand_name')
-          .limit(100);
-
+      final n = (_cfg['suggestionLimit'] as num?)?.toInt() ?? 12;
+      final data = await q.eq('is_active', true).order('brand_name').limit(n.clamp(1, 50));
       if (!mounted) return;
       setState(() {
-        _results = List<Map<String, dynamic>>.from(response);
-        if (_results.isEmpty) _error = 'কোনো মিল পাওয়া যায়নি।';
+        _results = List<Map<String, dynamic>>.from(data);
+        _error = _results.isEmpty ? 'কোনো মিল পাওয়া যায়নি।' : null;
       });
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error =
-            'Medicine Master Database পাওয়া যাচ্ছে না। SQL migration Run হয়েছে কি না যাচাই করুন।';
-      });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'সার্চের তথ্য পাওয়া যায়নি। সংযোগ ও Database permission যাচাই করুন।');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  String _money(dynamic value) {
-    if (value == null) return 'তথ্য নেই';
-    return '৳ ${value.toString()}';
+  Future<void> _save(Map<String, dynamic> value) async {
+    try {
+      await Supabase.instance.client.from('app_settings').upsert({
+        'setting_key': 'medicine_search', 'setting_value': value,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }, onConflict: 'setting_key');
+      if (!mounted) return;
+      setState(() { _cfg = value; if (_disabled(_mode)) _mode = 'default'; });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('সার্চ সেটিংস সংরক্ষণ হয়েছে।')));
+      _runSearch();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সেটিংস সংরক্ষণ হয়নি: ' + e.toString())));
+    }
+  }
+
+  bool _disabled(String m) {
+    if (m == 'brand') return _cfg['brandEnabled'] != true;
+    if (m == 'generic') return _cfg['genericEnabled'] != true;
+    if (m == 'indication') return _cfg['indicationEnabled'] != true;
+    return false;
+  }
+
+  Future<void> _editSettings() async {
+    final v = Map<String, dynamic>.from(_cfg);
+    final fields = <String, TextEditingController>{
+      'defaultLabel': TextEditingController(text: v['defaultLabel'].toString()),
+      'brandLabel': TextEditingController(text: v['brandLabel'].toString()),
+      'genericLabel': TextEditingController(text: v['genericLabel'].toString()),
+      'indicationLabel': TextEditingController(text: v['indicationLabel'].toString()),
+      'hintText': TextEditingController(text: v['hintText'].toString()),
+      'minCharacters': TextEditingController(text: v['minCharacters'].toString()),
+      'suggestionLimit': TextEditingController(text: v['suggestionLimit'].toString()),
+    };
+    await showDialog<void>(context: context, builder: (ctx) => StatefulBuilder(
+      builder: (ctx, refresh) => AlertDialog(
+        title: const Text('সার্চ সেটিংস সম্পাদনা'),
+        content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Brand Filter দেখান'), value: v['brandEnabled'] == true, onChanged: (x) => refresh(() => v['brandEnabled'] = x)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Generic Filter দেখান'), value: v['genericEnabled'] == true, onChanged: (x) => refresh(() => v['genericEnabled'] = x)),
+          SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Indication Filter দেখান'), value: v['indicationEnabled'] == true, onChanged: (x) => refresh(() => v['indicationEnabled'] = x)),
+          for (final entry in fields.entries)
+            TextField(controller: entry.value, decoration: InputDecoration(labelText: entry.key)),
+          const SizedBox(height: 8),
+          const Text('Default মোডে Product Name + Generic Name একসঙ্গে সার্চ হবে।', style: TextStyle(fontSize: 12)),
+        ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('বাতিল')),
+          FilledButton(onPressed: () {
+            for (final key in ['defaultLabel','brandLabel','genericLabel','indicationLabel','hintText']) {
+              v[key] = fields[key]!.text.trim();
+            }
+            v['minCharacters'] = (int.tryParse(fields['minCharacters']!.text) ?? 1).clamp(1, 5);
+            v['suggestionLimit'] = (int.tryParse(fields['suggestionLimit']!.text) ?? 12).clamp(1, 50);
+            Navigator.pop(ctx); _save(v);
+          }, child: const Text('সংরক্ষণ')),
+        ],
+      ),
+    ));
+    for (final c in fields.values) { c.dispose(); }
+  }
+
+  Widget _filters() {
+    final items = <DropdownMenuItem<String>>[
+      DropdownMenuItem(value: 'default', child: Text(_cfg['defaultLabel'].toString())),
+      if (_cfg['brandEnabled'] == true) DropdownMenuItem(value: 'brand', child: Text(_cfg['brandLabel'].toString())),
+      if (_cfg['genericEnabled'] == true) DropdownMenuItem(value: 'generic', child: Text(_cfg['genericLabel'].toString())),
+      if (_cfg['indicationEnabled'] == true) DropdownMenuItem(value: 'indication', child: Text(_cfg['indicationLabel'].toString())),
+    ];
+    return DropdownButtonHideUnderline(child: DropdownButton<String>(
+      value: items.any((e) => e.value == _mode) ? _mode : 'default',
+      items: items, onChanged: (v) { if (v != null) { setState(() => _mode = v); _changed(_search.text); } },
+      style: const TextStyle(fontSize: 12, color: Color(0xFF243B53), fontWeight: FontWeight.w600),
+    ));
   }
 
   Widget _detail(String label, dynamic value) {
-    if (value == null || value.toString().trim().isEmpty) {
-      return const SizedBox.shrink();
-    }
-    return Padding(
-      padding: const EdgeInsets.only(top: 5),
-      child: Text(
-        '$label: $value',
-        style: const TextStyle(fontSize: 13, color: Color(0xFF486581)),
-      ),
-    );
+    if (value == null || value.toString().trim().isEmpty) return const SizedBox.shrink();
+    return Padding(padding: const EdgeInsets.only(top: 4),
+      child: Text(label + ': ' + value.toString(), style: const TextStyle(fontSize: 12, color: Color(0xFF627D98))));
   }
 
-  Widget _medicineCard(Map<String, dynamic> item) {
+  Widget _card(Map<String, dynamic> item) {
     final company = item['pharma_companies'];
     final companyName = company is Map ? company['name'] : null;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 1,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              (item['brand_name'] ?? 'নাম নেই').toString(),
-              style: const TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF102A43),
-              ),
-            ),
-            if (companyName != null) _detail('কোম্পানি', companyName),
-            _detail('জেনেরিক', item['generic_name']),
-            _detail('Strength', item['strength']),
-            _detail('Dosage form', item['dosage_form']),
-            _detail('ব্যবহার', item['use_for']),
-            _detail('বিবরণ', item['description']),
-            _detail('Therapeutic system', item['therapeutic_system']),
-            _detail('Barcode', item['barcode']),
-            _detail('DGDA / DAR', item['registration_number']),
-            const Divider(height: 22),
-            Wrap(
-              spacing: 18,
-              runSpacing: 8,
-              children: [
-                Text(
-                  'প্রতি পিস: ${_money(item['unit_mrp'])}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  'প্যাক/বক্স: ${_money(item['pack_mrp'])}',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            _detail('প্যাকের পরিমাণ', item['units_per_pack']),
-            _detail('প্যাকের নাম', item['pack_label']),
-            if (item['data_status'] != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Chip(
-                  label: Text(item['data_status'].toString()),
-                  visualDensity: VisualDensity.compact,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
+    return Card(margin: const EdgeInsets.only(bottom: 9), elevation: 0, color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13), side: const BorderSide(color: Color(0xFFE3EAF0))),
+      child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text((item['brand_name'] ?? 'Unknown').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF102A43))),
+        _detail('Generic', item['generic_name']),
+        _detail('কোম্পানি', companyName),
+        _detail('Strength', item['strength']),
+        _detail('Dosage form', item['dosage_form']),
+        _detail('Indication', item['use_for']),
+        const SizedBox(height: 7),
+        Wrap(spacing: 16, children: [
+          Text('প্রতি পিস: ' + (item['unit_mrp'] == null ? 'তথ্য নেই' : '৳ ' + item['unit_mrp'].toString()), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+          Text('প্যাক: ' + (item['pack_mrp'] == null ? 'তথ্য নেই' : '৳ ' + item['pack_mrp'].toString()), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+        ]),
+      ])));
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F6F8),
-      appBar: AppBar(
-        title: const Text('ওষুধের Master তালিকা'),
-        backgroundColor: const Color(0xFF102A43),
-        foregroundColor: Colors.white,
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'brand', label: Text('ব্র্যান্ড')),
-              ButtonSegment(value: 'generic', label: Text('জেনেরিক')),
-              ButtonSegment(value: 'company', label: Text('কোম্পানি')),
-            ],
-            selected: {_mode},
-            onSelectionChanged: (value) {
-              setState(() => _mode = value.first);
-            },
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _searchController,
-            textInputAction: TextInputAction.search,
-            onSubmitted: (_) => _search(),
-            decoration: InputDecoration(
-              hintText: _mode == 'brand'
-                  ? 'ওষুধের ব্র্যান্ড লিখুন'
-                  : _mode == 'generic'
-                      ? 'জেনেরিক নাম লিখুন'
-                      : 'কোম্পানির নাম লিখুন',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: IconButton(
-                onPressed: () {
-                  _searchController.clear();
-                  setState(() {
-                    _results = [];
-                    _error = null;
-                  });
-                },
-                icon: const Icon(Icons.clear_rounded),
-              ),
-              filled: true,
-              fillColor: Colors.white,
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide.none,
-              ),
-            ),
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            height: 48,
-            child: FilledButton.icon(
-              onPressed: _loading ? null : _search,
-              icon: const Icon(Icons.search),
-              label: const Text('ওষুধ খুঁজুন'),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (_loading)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: CircularProgressIndicator(),
-              ),
-            ),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                _error!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.red),
-              ),
-            ),
-          if (_results.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                'মোট ${_results.length}টি ফলাফল',
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-            ),
-          ..._results.map(_medicineCard),
-        ],
-      ),
+      appBar: AppBar(title: const Text('ওষুধের Master তালিকা'), backgroundColor: const Color(0xFF102A43), foregroundColor: Colors.white,
+        actions: [if (_isAdmin) IconButton(tooltip: 'সার্চ সেটিংস', onPressed: _editSettings, icon: const Icon(Icons.tune_rounded))]),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Row(children: [
+          Expanded(child: TextField(controller: _search, onChanged: _changed, textInputAction: TextInputAction.search,
+            onSubmitted: (_) { _timer?.cancel(); _runSearch(); },
+            decoration: InputDecoration(hintText: _cfg['hintText'].toString(), prefixIcon: const Icon(Icons.search_rounded),
+              suffixIcon: _search.text.isEmpty ? null : IconButton(onPressed: () { _timer?.cancel(); _search.clear(); setState(() { _results = []; _error = null; }); }, icon: const Icon(Icons.close_rounded)),
+              filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(vertical: 15),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFFD9E2EC))),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFFD9E2EC)))))),
+          const SizedBox(width: 8),
+          Container(padding: const EdgeInsets.symmetric(horizontal: 8), decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFD9E2EC)), borderRadius: BorderRadius.circular(11)), child: _filters()),
+        ]),
+        const SizedBox(height: 6),
+        const Text('ওষুধের English নাম অথবা Generic নাম লিখলেই সাজেশন দেখাবে।', style: TextStyle(fontSize: 11, color: Color(0xFF829AB1))),
+        if (_loading) const Padding(padding: EdgeInsets.all(18), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))),
+        if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF627D98)))),
+        if (_results.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12, bottom: 8), child: Text('সাজেশন • ' + _results.length.toString() + 'টি', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF334E68)))),
+        ..._results.map(_card),
+      ]),
     );
   }
 }
