@@ -699,9 +699,11 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
 
     Widget infoBox(String label, String value, Color color, IconData icon) {
       if (value.trim().isEmpty) return const SizedBox.shrink();
-      return Expanded(child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 18, color: navy), const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -710,7 +712,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             Text(value, style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w800)),
           ])),
         ]),
-      ));
+      );
     }
     Widget metricTile(String label, String value, Color color) => Container(
       width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 11),
@@ -734,18 +736,14 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             label: Text(_englishDetails ? 'বাংলা' : 'For English'),
             style: TextButton.styleFrom(foregroundColor: teal)),
         ]),
-        if (_systemLabel(item['therapeutic_system']).isNotEmpty || companyName.isNotEmpty) ...[
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (_systemLabel(item['therapeutic_system']).isNotEmpty)
-              infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
-                const Color(0xFFE8F1FF), Icons.category_outlined),
-            if (_systemLabel(item['therapeutic_system']).isNotEmpty && companyName.isNotEmpty) const SizedBox(width: 9),
-            if (companyName.isNotEmpty)
-              infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
-                const Color(0xFFE5F6ED), Icons.factory_outlined),
-          ]),
-          const SizedBox(height: 12),
-        ],
+        if (companyName.isNotEmpty)
+          infoBox(detailLabel('প্রস্তুতকারক প্রতিষ্ঠান', 'Manufacturer'), companyName,
+            const Color(0xFFE5F6ED), Icons.factory_outlined),
+        if (_systemLabel(item['therapeutic_system']).isNotEmpty)
+          infoBox(detailLabel('ওষুধের শ্রেণি', 'Medicine Class'), _systemLabel(item['therapeutic_system']),
+            const Color(0xFFE8F1FF), Icons.category_outlined),
+        if (companyName.isNotEmpty || _systemLabel(item['therapeutic_system']).isNotEmpty)
+          const SizedBox(height: 8),
         Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
