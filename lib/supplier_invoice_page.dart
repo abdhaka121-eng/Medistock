@@ -25,15 +25,18 @@ class _InvoiceLine {
   _InvoiceLine()
       : name = TextEditingController(),
         quantity = TextEditingController(text: '1'),
+        packSize = TextEditingController(text: '1'),
         unitTp = TextEditingController();
 
   final TextEditingController name;
   final TextEditingController quantity;
+  final TextEditingController packSize;
   final TextEditingController unitTp;
 
   void dispose() {
     name.dispose();
     quantity.dispose();
+    packSize.dispose();
     unitTp.dispose();
   }
 }
@@ -369,6 +372,13 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     );
   }
 
+  int? _piecesTotal(_InvoiceLine line) {
+    final qty = int.tryParse(line.quantity.text.trim());
+    final pack = int.tryParse(line.packSize.text.trim());
+    if (qty == null || qty <= 0 || pack == null || pack <= 0) return null;
+    return qty * pack;
+  }
+
   int? _lineTotal(_InvoiceLine line) {
     final qty = int.tryParse(line.quantity.text.trim());
     final unit = _tryParsePaisa(line.unitTp.text);
@@ -431,12 +441,14 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               pw.Text('Invoice No: ${_invoiceNumber.text.trim()}'),
               pw.SizedBox(height: 20),
               pw.TableHelper.fromTextArray(
-                headers: ['Product', 'Qty', 'Unit TP (BDT)', 'Total TP (BDT)'],
+                headers: ['Product', 'Pack Size', 'Quantity', 'Unit TP (BDT)', 'Total TP (BDT)', 'প্রতি পিস'],
                 data: _lines.map((line) => [
                   line.name.text.trim(),
+                  line.packSize.text.trim(),
                   line.quantity.text.trim(),
                   line.unitTp.text.trim(),
                   SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!),
+                  (_piecesTotal(line) ?? 0).toString(),
                 ]).toList(),
                 headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
                 cellStyle: const pw.TextStyle(fontSize: 9),
@@ -558,8 +570,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           const Divider(),
           const Row(children: [
             Expanded(flex: 4, child: Text('Product', style: TextStyle(fontWeight: FontWeight.bold))),
+            Expanded(child: Text('Pack', textAlign: TextAlign.end)),
             Expanded(child: Text('Qty', textAlign: TextAlign.end)),
             Expanded(flex: 2, child: Text('Total TP', textAlign: TextAlign.end)),
+            Expanded(child: Text('প্রতি পিস', textAlign: TextAlign.end)),
           ]),
           const Divider(),
           for (final line in _lines)
@@ -567,8 +581,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(children: [
                 Expanded(flex: 4, child: Text(line.name.text.trim())),
+                Expanded(child: Text(line.packSize.text.trim(), textAlign: TextAlign.end)),
                 Expanded(child: Text(line.quantity.text.trim(), textAlign: TextAlign.end)),
                 Expanded(flex: 2, child: Text(SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!), textAlign: TextAlign.end)),
+                Expanded(child: Text((_piecesTotal(line) ?? 0).toString(), textAlign: TextAlign.end)),
               ]),
             ),
           const Divider(),
@@ -624,9 +640,18 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                   _field(_lines[i].name, 'Product Name'),
                   const SizedBox(height: 8),
                   Row(children: [
-                    Expanded(child: _field(_lines[i].quantity, 'Quantity')),
+                    Expanded(child: _field(_lines[i].packSize, 'Pack Size')),
                     const SizedBox(width: 8),
+                    Expanded(child: _field(_lines[i].quantity, 'Quantity')),
+                  ]),
+                  const SizedBox(height: 8),
+                  Row(children: [
                     Expanded(child: _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true)),
+                    const SizedBox(width: 8),
+                    Expanded(child: InputDecorator(
+                      decoration: const InputDecoration(labelText: 'প্রতি পিস', border: OutlineInputBorder(), isDense: true),
+                      child: Text((_piecesTotal(_lines[i]) ?? 0).toString()),
+                    )),
                   ]),
                   if (_lines.length > 1)
                     Align(
