@@ -433,7 +433,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       final doc = pw.Document();
       doc.addPage(
         pw.Page(
-          pageFormat: PdfPageFormat.a4,
+          pageFormat: PdfPageFormat.a4.landscape,
           margin: const pw.EdgeInsets.all(32),
           build: (context) => pw.Column(
             crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -464,9 +464,6 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               _pdfTotal('Company Payable', _money(totals.companyPayablePaisa)),
               _pdfTotal('Tax (5%)', _money(totals.vatPaisa)),
               _pdfTotal('MediStock Payable', _money(totals.medistockPayablePaisa), bold: true),
-              pw.SizedBox(height: 8),
-              pw.Text('Reconciliation: Tax + MediStock Payable = Company Payable',
-                  style: const pw.TextStyle(fontSize: 8)),
             ],
           ),
         ),
@@ -720,7 +717,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(children: [
-                        _field(_lines[i].name, 'Product Name'),
+                        _field(_lines[i].name, 'Product Name', highlightMissing: true),
                         const SizedBox(height: 8),
                         Row(children: [
                           Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true)),
@@ -778,10 +775,6 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             _previewTotal('Tax (5%)', totals.vatPaisa),
             _previewTotal('Company Payable', totals.companyPayablePaisa),
             _previewTotal('MediStock Payable', totals.medistockPayablePaisa, bold: true),
-            Text(
-              totals.reconciles ? 'হিসাব মিলেছে ✓' : 'হিসাব মেলেনি',
-              style: TextStyle(color: totals.reconciles ? Colors.green : Colors.red, fontWeight: FontWeight.bold),
-            ),
           ],
           if (_error != null) Padding(
             padding: const EdgeInsets.only(top: 10),
