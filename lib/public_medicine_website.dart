@@ -927,7 +927,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               const SizedBox(width: 12),
               const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('MediStock', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 23, letterSpacing: -0.5)),
-                Text('SMART PHARMACY • MEDICINE INFORMATION', style: TextStyle(color: Color(0xFFD4F4EF), fontSize: 8, letterSpacing: 1.0, fontWeight: FontWeight.w800)),
+                Text('AI-POWERED MEDICINE PLATFORM', style: TextStyle(color: Color(0xFFD4F4EF), fontSize: 8, letterSpacing: 1.0, fontWeight: FontWeight.w800)),
               ]),
               const Spacer(),
               if (width >= 650) const Text('বিশ্বস্ত তথ্য • সহজ অনুসন্ধান', style: TextStyle(color: Color(0xFFE1F6F3), fontSize: 12, fontWeight: FontWeight.w600)),
