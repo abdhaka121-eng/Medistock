@@ -324,7 +324,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       setState(() { _results = []; _selected = null; _error = null; _loading = false; });
       return;
     }
-    setState(() { _loading = true; _error = null; _selected = null; });
+    setState(() { _loading = true; _error = null; _selected = null; _aiSearchUsed = false; _aiSearchNote = ''; });
     _timer = Timer(const Duration(milliseconds: 280), () => _find(value));
   }
 
@@ -680,7 +680,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       textInputAction: TextInputAction.search,
       onSubmitted: (v) { _timer?.cancel(); _find(v, useAi: true); },
       decoration: InputDecoration(
-        hintText: 'ওষুধের নাম বা প্রস্তুতকারক প্রতিষ্ঠানের নাম লিখুন',
+        hintText: 'Brand, Generic বা কোম্পানির নাম লিখুন',
         hintStyle: const TextStyle(color: Color(0xFF91A3AE), fontSize: 14),
         prefixIcon: const Icon(Icons.search_rounded, color: teal, size: 25),
         suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1018,7 +1018,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               _searchBox(),
               const SizedBox(height: 15),
               Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 9, children: [
-                _heroTrustChip(Icons.search_rounded, 'Smart Medicine Search'),
+                _heroTrustChip(Icons.auto_awesome_rounded, 'Gemini AI Search'),
                 _heroTrustChip(Icons.science_outlined, 'Brand & Generic'),
                 _heroTrustChip(Icons.verified_user_outlined, 'Verified Information'),
               ]),
