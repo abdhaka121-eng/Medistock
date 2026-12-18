@@ -408,7 +408,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         .eq('is_active', true)
         .eq('data_status', 'verified')
         .not('verified_at', 'is', null)
-        .or(filters)
+        .or(filters.join(','))
         .order('brand_name')
         .limit(15);
       if (!mounted || request != _request) return;
