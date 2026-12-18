@@ -618,8 +618,14 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     String label, {
     bool decimal = false,
     bool highlightMissing = false,
+    bool positiveInteger = false,
+    bool validMoney = false,
   }) {
-    final missing = highlightMissing && controller.text.trim().isEmpty;
+    final raw = controller.text.trim();
+    final parsedInteger = positiveInteger ? int.tryParse(raw) : null;
+    final missing = highlightMissing && (raw.isEmpty ||
+        (positiveInteger && (parsedInteger == null || parsedInteger <= 0)) ||
+        (validMoney && _tryParsePaisa(raw) == null));
     final normalBorder = OutlineInputBorder(
       borderSide: BorderSide(
         color: missing ? Colors.red : const Color(0xFFCBD5E1),
@@ -681,9 +687,9 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                       for (var i = 0; i < _lines.length; i++)
                         DataRow(cells: [
                           DataCell(SizedBox(width: 190, child: _field(_lines[i].name, 'Product Name', highlightMissing: true))),
-                          DataCell(SizedBox(width: 105, child: _field(_lines[i].quantity, 'Box Qty', decimal: false, highlightMissing: true))),
-                          DataCell(SizedBox(width: 105, child: _field(_lines[i].packSize, 'Pcs / Box', decimal: false, highlightMissing: true))),
-                          DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true, highlightMissing: true))),
+                          DataCell(SizedBox(width: 105, child: _field(_lines[i].quantity, 'Box Qty', decimal: false, highlightMissing: true, positiveInteger: true))),
+                          DataCell(SizedBox(width: 105, child: _field(_lines[i].packSize, 'Pcs / Box', decimal: false, highlightMissing: true, positiveInteger: true))),
+                          DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true, highlightMissing: true, validMoney: true))),
                           DataCell(SizedBox(width: 125, child: InputDecorator(
                             decoration: const InputDecoration(labelText: 'Total Price', border: OutlineInputBorder(), isDense: true),
                             child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
@@ -720,12 +726,12 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                         _field(_lines[i].name, 'Product Name', highlightMissing: true),
                         const SizedBox(height: 8),
                         Row(children: [
-                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true)),
+                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true, positiveInteger: true)),
                           const SizedBox(width: 8),
-                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true)),
+                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true, positiveInteger: true)),
                         ]),
                         const SizedBox(height: 8),
-                        _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true, highlightMissing: true),
+                        _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true, highlightMissing: true, validMoney: true),
                         const SizedBox(height: 8),
                         Row(children: [
                           Expanded(child: InputDecorator(
