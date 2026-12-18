@@ -236,7 +236,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                         final term = value.text.trim().toLowerCase();
                         if (term.isEmpty) return const Iterable<String>.empty();
                         return _companyNames.where(
-                          (name) => name.toLowerCase().contains(term),
+                          (name) => name.toLowerCase().startsWith(term),
                         ).take(12);
                       },
                       onSelected: (value) {
@@ -344,30 +344,15 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                   final now = DateTime.now().toUtc().toIso8601String();
                   String? companyId;
                   if (companyName.isNotEmpty) {
-                    final existing = await db.from('pharma_companies')
-                        .select('id').ilike('name', companyName).maybeSingle();
-                    if (existing != null) {
-                      companyId = existing['id'].toString();
-                      final companyUpdate = <String, dynamic>{
-                        'is_active': true,
-                        'updated_at': now,
-                      };
-                      if (verified) companyUpdate['verified_at'] = now;
-                      if (sourceName.isNotEmpty) companyUpdate['source_name'] = sourceName;
-                      if (sourceUrl.isNotEmpty) companyUpdate['source_url'] = sourceUrl;
-                      await db.from('pharma_companies').update(companyUpdate).eq('id', companyId);
-                    } else {
-                      final created = await db.from('pharma_companies').insert({
-                        'name': companyName,
-                        'is_active': true,
-                        'verified_at': verified ? now : null,
-                        'source_name': sourceName.isEmpty ? null : sourceName,
-                        'source_url': sourceUrl.isEmpty ? null : sourceUrl,
-                        'updated_at': now,
-                      }).select('id').single();
-                      companyId = created['id'].toString();
-                      _companyNames = [..._companyNames, companyName]..sort();
+                    if (!_companyNames.any((name) => name.toLowerCase() == companyName.toLowerCase())) {
+                      throw Exception('তালিকা থেকে বিদ্যমান Company নির্বাচন করুন। নতুন Company তৈরি করতে Company Management ব্যবহার করুন।');
                     }
+                    final existing = await db.from('pharma_companies')
+                        .select('id').ilike('name', companyName).eq('is_active', true).maybeSingle();
+                    if (existing == null) {
+                      throw Exception('নির্বাচিত Company আর সক্রিয় নেই। আবার নির্বাচন করুন।');
+                    }
+                    companyId = existing['id'].toString();
                   }
 
                   // Prevent duplicate catalogue entries by manufacturer + brand + strength + dosage form.
