@@ -30,6 +30,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   bool _variantsLoading = false;
   int _variantRequest = 0;
   bool _englishDetails = false;
+  bool _aiSearchUsed = false;
+  String _aiSearchNote = '';
 
   @override
   void initState() {
@@ -326,21 +328,50 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     _timer = Timer(const Duration(milliseconds: 280), () => _find(value));
   }
 
-  Future<void> _find(String raw) async {
+  Future<void> _find(String raw, {bool useAi = false}) async {
     final term = raw.replaceAll(RegExp(r'[^a-zA-Z0-9\u0980-\u09FF\s-]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
     if (term.isEmpty) return;
     final request = ++_request;
     setState(() { _loading = true; _error = null; _selected = null; });
     try {
-      // Match company names as well as medicine fields in the same smart search.
+      var searchTerms = <String>[term];
+      var aiUsed = false;
+      var aiNote = '';
+      if (useAi) {
+        try {
+          final aiResponse = await Supabase.instance.client.functions.invoke(
+            'public-medicine-ai-search',
+            body: {'query': term},
+          );
+          final aiData = aiResponse.data is Map
+              ? Map<String, dynamic>.from(aiResponse.data as Map)
+              : <String, dynamic>{};
+          if (aiData['ai_available'] == true && aiData['search_terms'] is List) {
+            searchTerms = List<String>.from(aiData['search_terms'])
+                .map((value) => value.trim())
+                .where((value) => value.isNotEmpty)
+                .take(5)
+                .toList();
+            if (!searchTerms.contains(term)) searchTerms.insert(0, term);
+            aiUsed = true;
+            aiNote = _v(aiData['note']);
+          } else {
+            aiNote = 'AI সহায়তা এই মুহূর্তে পাওয়া যাচ্ছে না; সাধারণ সার্চ দেখানো হচ্ছে।';
+          }
+        } catch (_) {
+          aiNote = 'AI সহায়তা সংযোগ করা যায়নি; সাধারণ সার্চ দেখানো হচ্ছে।';
+        }
+      }
+      if (!mounted || request != _request) return;
       List<String> companyIds = [];
       try {
+        final companyFilters = searchTerms.map((value) => 'name.ilike.%$value%').join(',');
         final companies = await Supabase.instance.client
             .from('pharma_companies')
             .select('id')
             .eq('is_active', true)
             .not('verified_at', 'is', null)
-            .ilike('name', '%$term%')
+            .or(companyFilters)
             .limit(100);
         companyIds = List<Map<String, dynamic>>.from(companies)
             .map((row) => row['id'].toString())
@@ -350,24 +381,24 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         // Medicine-name search remains available if company lookup is unavailable.
       }
       if (!mounted || request != _request) return;
-      // If a pack volume is typed (for example 60 ml), search the same
-      // product name without that volume too, so all pack-size variants
-      // such as 60 ml and 100 ml appear together in the results.
-      final brandTerm = term
-          .replaceAll(RegExp(r'\b\d+(?:\.\d+)?\s*ml\b', caseSensitive: false), ' ')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-      final filters = <String>[
-        'brand_name.ilike.%${brandTerm.isEmpty ? term : brandTerm}%',
-        'generic_name.ilike.%$term%',
-        'strength.ilike.%$term%',
-        'dosage_form.ilike.%$term%',
-        'use_for.ilike.%$term%',
-        'description.ilike.%$term%',
-        'registration_number.ilike.%$term%',
-        'therapeutic_system.ilike.%$term%',
-        if (companyIds.isNotEmpty) 'company_id.in.(' + companyIds.join(',') + ')',
-      ].join(',');
+      final filters = <String>[];
+      for (final searchTerm in searchTerms) {
+        final brandTerm = searchTerm
+            .replaceAll(RegExp(r'\b\d+(?:\.\d+)?\s*ml\b', caseSensitive: false), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+        filters.addAll([
+          'brand_name.ilike.%${brandTerm.isEmpty ? searchTerm : brandTerm}%',
+          'generic_name.ilike.%$searchTerm%',
+          'strength.ilike.%$searchTerm%',
+          'dosage_form.ilike.%$searchTerm%',
+          'use_for.ilike.%$searchTerm%',
+          'description.ilike.%$searchTerm%',
+          'registration_number.ilike.%$searchTerm%',
+          'therapeutic_system.ilike.%$searchTerm%',
+        ]);
+      }
+      if (companyIds.isNotEmpty) filters.add('company_id.in.(' + companyIds.join(',') + ')');
       final rows = await Supabase.instance.client.from('medicine_master').select(
         'id,company_id,brand_name,generic_name,strength,dosage_form,description,use_for,registration_number,therapeutic_system,unit_mrp,pack_mrp,pack_label,units_per_pack,source_name,source_url,verified_at,pharma_companies(name,source_name,source_url)')
         .eq('is_active', true)
@@ -380,6 +411,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       setState(() {
         _results = List<Map<String, dynamic>>.from(rows);
         _sortMedicineRows(_results);
+        _aiSearchUsed = aiUsed;
+        _aiSearchNote = aiNote;
         _error = _results.isEmpty ? 'কোনো মিল পাওয়া যায়নি। বানান যাচাই করে আবার চেষ্টা করুন।' : null;
       });
     } catch (_) {
@@ -630,6 +663,14 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     ]);
   }
 
+  void _findWithAi() {
+    final value = _search.text.trim();
+    if (value.length >= 2) {
+      _timer?.cancel();
+      _find(value, useAi: true);
+    }
+  }
+
   Widget _searchBox() => Container(
     decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17),
       border: Border.all(color: const Color(0xFFDCE7EC)),
@@ -637,12 +678,16 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     child: TextField(
       controller: _search, focusNode: _focus, onChanged: _changed,
       textInputAction: TextInputAction.search,
-      onSubmitted: (v) { _timer?.cancel(); _find(v); },
+      onSubmitted: (v) { _timer?.cancel(); _find(v, useAi: true); },
       decoration: InputDecoration(
         hintText: 'ওষুধের নাম বা প্রস্তুতকারক প্রতিষ্ঠানের নাম লিখুন',
         hintStyle: const TextStyle(color: Color(0xFF91A3AE), fontSize: 14),
         prefixIcon: const Icon(Icons.search_rounded, color: teal, size: 25),
-        suffixIcon: _search.text.isEmpty ? null : IconButton(onPressed: _clear, icon: const Icon(Icons.close_rounded)),
+        suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(onPressed: _search.text.trim().length < 2 ? null : _findWithAi,
+            tooltip: 'Gemini AI Smart Search', icon: const Icon(Icons.auto_awesome_rounded, color: teal)),
+          if (_search.text.isNotEmpty) IconButton(onPressed: _clear, tooltip: 'মুছুন', icon: const Icon(Icons.close_rounded)),
+        ]),
         border: InputBorder.none, contentPadding: const EdgeInsets.symmetric(vertical: 21, horizontal: 14)),
     ),
   );
@@ -683,10 +728,20 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       child: Column(children: [
         if (_loading) const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator(strokeWidth: 2, color: teal)),
         if (_error != null) Padding(padding: const EdgeInsets.all(18), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 13))),
+        if (_aiSearchNote.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(17, 10, 17, 0),
+          child: Text(_aiSearchNote, style: const TextStyle(color: muted, fontSize: 10))),
         if (_results.isNotEmpty) ...[
           Padding(padding: const EdgeInsets.fromLTRB(17, 13, 17, 8), child: Row(children: [
-            const Text('খোঁজার ফলাফল', style: TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 13)),
-            const Spacer(), Text(_results.length.toString() + 'টি', style: const TextStyle(color: muted, fontSize: 12)),
+            Expanded(child: Row(children: [
+              const Text('খোঁজার ফলাফল', style: TextStyle(color: navy, fontWeight: FontWeight.w800, fontSize: 13)),
+              if (_aiSearchUsed) ...[
+                const SizedBox(width: 7),
+                Container(padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+                  decoration: BoxDecoration(color: const Color(0xFFE5F5F2), borderRadius: BorderRadius.circular(20)),
+                  child: const Text('Gemini AI', style: TextStyle(color: teal, fontSize: 9, fontWeight: FontWeight.w900))),
+              ],
+            ])),
+            Text(_results.length.toString() + 'টি', style: const TextStyle(color: muted, fontSize: 12)),
           ])),
           const Divider(height: 1, color: Color(0xFFEDF1F3)),
           for (var i = 0; i < _results.length; i++) ...[
