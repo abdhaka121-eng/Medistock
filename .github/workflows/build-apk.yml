@@ -63,14 +63,19 @@ jobs:
                   "implementation 'com.google.mlkit:text-recognition-korean:16.0.1'",
               ]
 
-          block = "dependencies {" + chr(10) + chr(10).join("    " + item for item in dependencies) + chr(10) + "}"
           source = chr(10).join(lines)
-          if "dependencies {" in source:
-              source = source.replace("dependencies {", block, 1)
-          else:
-              source += chr(10) + chr(10) + block + chr(10)
+          marker = "com.google.mlkit:text-recognition-chinese:16.0.1"
+          if marker not in source:
+              dependency_open = "dependencies {"
+              if dependency_open in source:
+                  insertion = dependency_open + chr(10) + chr(10).join("    " + item for item in dependencies)
+                  source = source.replace(dependency_open, insertion, 1)
+              else:
+                  source += chr(10) + chr(10) + dependency_open + chr(10) + chr(10).join("    " + item for item in dependencies) + chr(10) + "}" + chr(10)
+          if source.count(marker) != 1:
+              raise SystemExit("ML Kit dependency insertion validation failed")
           gradle_file.write_text(source)
-          print(f"Configured {gradle_file}: compileSdk 36 and ML Kit script dependencies")
+          print(f"Configured {gradle_file}: compileSdk 36 and ML Kit dependencies without nesting dependency blocks")
           PY
 
       - name: Align Android plugin compile SDK
@@ -90,13 +95,20 @@ jobs:
                   block = """
           // Keep every Android library plugin aligned with the app compile SDK.
           subprojects {
-              afterEvaluate {
-                  val androidExtension = extensions.findByName("android")
+              subproject ->
+              subproject.afterEvaluate {
+                  val androidExtension = subproject.extensions.findByName("android")
                   if (androidExtension != null) {
                       val setter = androidExtension.javaClass.methods.firstOrNull {
-                          it.name == "setCompileSdkVersion" && it.parameterCount == 1
+                          (it.name == "setCompileSdk" || it.name == "compileSdkVersion") &&
+                              it.parameterCount == 1 &&
+                              (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
+                               it.parameterTypes[0] == Int::class.java)
                       }
-                      setter?.invoke(androidExtension, 36)
+                      if (setter == null) {
+                          throw GradleException("Unable to set compileSdk 36 for plugin " + subproject.name)
+                      }
+                      setter.invoke(androidExtension, 36)
                   }
               }
           }
@@ -113,7 +125,11 @@ jobs:
               }
           }
           """
-              gradle_file.write_text(source + block)
+          if gradle_file.suffix == ".kts" and "def androidExtension" in block:
+              raise SystemExit("Groovy syntax detected in Kotlin Gradle script")
+          if gradle_file.suffix == ".kts" and "subproject.afterEvaluate" not in block:
+              raise SystemExit("Kotlin Gradle subproject configuration missing")
+          gradle_file.write_text(source + block)
 
           print(f"Configured Android subprojects in {gradle_file} for compileSdk 36")
           PY
