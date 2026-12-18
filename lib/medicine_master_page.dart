@@ -770,6 +770,8 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
         _detail('কোম্পানি', companyName),
         _detail('Strength', item['strength']),
         _detail('Dosage form', item['dosage_form']),
+        _detail('Pack Size', item['pack_label']),
+        _detail('Pieces per pack', item['units_per_pack']),
         _detail('Indication', item['use_for']),
         const SizedBox(height: 7),
         Wrap(spacing: 16, children: [
