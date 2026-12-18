@@ -1026,7 +1026,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           SliverToBoxAdapter(child: Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 5),
             child: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1240),
-              child: _publicFeatureStrip(width)))),
+              child: LayoutBuilder(builder: (context, constraints) =>
+                _publicFeatureStrip(constraints.maxWidth))))),
           ),
           if (_catalog.isEmpty && _catalogLoading)
             const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: teal))))
