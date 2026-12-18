@@ -723,9 +723,9 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                         _field(_lines[i].name, 'Product Name'),
                         const SizedBox(height: 8),
                         Row(children: [
-                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true)),
-                          const SizedBox(width: 8),
                           Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true)),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true)),
                         ]),
                         const SizedBox(height: 8),
                         _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true, highlightMissing: true),
