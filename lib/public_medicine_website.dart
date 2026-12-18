@@ -349,8 +349,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           if (aiData['ai_available'] == true && aiData['search_terms'] is List) {
             searchTerms = List<String>.from(aiData['search_terms'])
                 .map((value) => value
-                    .replaceAll(RegExp(r'[^a-zA-Z0-9\\u0980-\\u09FF\\s-]'), ' ')
-                    .replaceAll(RegExp(r'\\s+'), ' ')
+                    .replaceAll(RegExp(r'[^a-zA-Z0-9\u0980-\u09FF\s-]'), ' ')
+                    .replaceAll(RegExp(r'\s+'), ' ')
                     .trim())
                 .where((value) => value.isNotEmpty)
                 .take(5)
@@ -571,13 +571,13 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     // Remove a trailing strength from names such as "Nexum 20" so
     // all strength variants are grouped under the same brand.
     return brand
-        .replaceFirst(RegExp(r'\\s+' + RegExp.escape(number) + r'\\s*$'), '')
+        .replaceFirst(RegExp(r'\s+' + RegExp.escape(number) + r'\s*$'), '')
         .trim();
   }
 
   List<int> _packSortKey(dynamic value) {
     final label = _v(value).toLowerCase().replaceAll(',', '.');
-    final match = RegExp(r'(\\d+)\\s*[x×]\\s*(\\d+)')
+    final match = RegExp(r'(\\d+)\s*[x×]\s*(\\d+)')
         .firstMatch(label);
     if (match != null) {
       return [
@@ -794,7 +794,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   }
 
   String _packSizeDisplay(dynamic label, dynamic units) {
-    final match = RegExp(r'(\\d+)\\s*[x×]\\s*(\\d+)', caseSensitive: false)
+    final match = RegExp(r'(\\d+)\s*[x×]\s*(\\d+)', caseSensitive: false)
         .firstMatch(_v(label));
     if (match != null) {
       final packs = int.tryParse(match.group(1)!) ?? 0;
