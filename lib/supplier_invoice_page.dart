@@ -445,7 +445,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               pw.Text('Invoice No: ${_invoiceNumber.text.trim()}'),
               pw.SizedBox(height: 20),
               pw.TableHelper.fromTextArray(
-                headers: ['Product', 'Pack Size', 'Quantity', 'Unit TP (BDT)', 'Total TP (BDT)', 'প্রতি পিস'],
+                headers: ['Product', 'Box Quantity', 'Pieces / Box', 'Unit TP (BDT)', 'Total Price (BDT)', 'Total Pieces'],
+                
                 data: _lines.map((line) => [
                   line.name.text.trim(),
                   line.packSize.text.trim(),
@@ -580,8 +581,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             Expanded(flex: 4, child: Text('Product', style: TextStyle(fontWeight: FontWeight.bold))),
             Expanded(child: Text('Pack', textAlign: TextAlign.end)),
             Expanded(child: Text('Qty', textAlign: TextAlign.end)),
-            Expanded(flex: 2, child: Text('Total TP', textAlign: TextAlign.end)),
-            Expanded(child: Text('প্রতি পিস', textAlign: TextAlign.end)),
+            Expanded(flex: 2, child: Text('Total Price', textAlign: TextAlign.end)),
+            Expanded(child: Text('Total Pieces', textAlign: TextAlign.end)),
           ]),
           const Divider(),
           for (final line in _lines)
@@ -676,7 +677,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                       DataColumn(label: Text('Pieces / Box')),
                       DataColumn(label: Text('প্রতি পিস')),
                       DataColumn(label: Text('Unit TP (BDT)')),
-                      DataColumn(label: Text('Total TP (BDT)')),
+                      DataColumn(label: Text('Total Price (BDT)')),
+                      DataColumn(label: Text('Total Pieces')),
                       DataColumn(label: Text('')),
                     ],
                     rows: [
@@ -700,8 +702,21 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                           ))),
                           DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true, highlightMissing: true))),
                           DataCell(SizedBox(width: 125, child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Total TP', border: OutlineInputBorder(), isDense: true),
+                            decoration: const InputDecoration(labelText: 'Total Price', border: OutlineInputBorder(), isDense: true),
                             child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
+                          ))),
+                          DataCell(SizedBox(width: 105, child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: 'Total Pieces',
+                              border: OutlineInputBorder(borderSide: BorderSide(
+                                color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
+                              )),
+                              isDense: true,
+                              filled: _piecesTotal(_lines[i]) == null,
+                              fillColor: _piecesTotal(_lines[i]) == null ? const Color(0xFFFFF1F0) : null,
+                            ),
+                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন', textAlign: TextAlign.center,
+                              style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)),
                           ))),
                           DataCell(_lines.length > 1 ? IconButton(
                             tooltip: 'Item বাদ দিন',
@@ -733,6 +748,27 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                           Expanded(child: InputDecorator(
                             decoration: InputDecoration(
                               labelText: 'প্রতি পিস',
+                              border: OutlineInputBorder(borderSide: BorderSide(
+                                color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
+                              )),
+                              isDense: true,
+                              filled: _piecesTotal(_lines[i]) == null,
+                              fillColor: _piecesTotal(_lines[i]) == null ? const Color(0xFFFFF1F0) : null,
+                            ),
+                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন',
+                              style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)),
+                          )),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(child: InputDecorator(
+                            decoration: const InputDecoration(labelText: 'Total Price (BDT)', border: OutlineInputBorder(), isDense: true),
+                            child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
+                          )),
+                          const SizedBox(width: 8),
+                          Expanded(child: InputDecorator(
+                            decoration: InputDecoration(
+                              labelText: 'Total Pieces',
                               border: OutlineInputBorder(borderSide: BorderSide(
                                 color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
                               )),
