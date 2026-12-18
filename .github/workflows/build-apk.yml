@@ -95,18 +95,20 @@ jobs:
                   block = """
           // Keep every Android library plugin aligned with the app compile SDK.
           subprojects {
-              subproject ->
-              subproject.afterEvaluate {
-                  val androidExtension = subproject.extensions.findByName("android")
+              val targetProject = this
+              targetProject.afterEvaluate {
+                  val androidExtension = targetProject.extensions.findByName("android")
                   if (androidExtension != null) {
                       val setter = androidExtension.javaClass.methods.firstOrNull {
-                          (it.name == "setCompileSdk" || it.name == "compileSdkVersion") &&
+                          (it.name == "setCompileSdk" ||
+                           it.name == "setCompileSdkVersion" ||
+                           it.name == "compileSdkVersion") &&
                               it.parameterCount == 1 &&
                               (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
                                it.parameterTypes[0] == Int::class.java)
                       }
                       if (setter == null) {
-                          throw GradleException("Unable to set compileSdk 36 for plugin " + subproject.name)
+                          throw GradleException("Unable to set compileSdk 36 for plugin " + targetProject.name)
                       }
                       setter.invoke(androidExtension, 36)
                   }
