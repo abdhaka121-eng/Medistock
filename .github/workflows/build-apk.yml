@@ -77,16 +77,45 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+
           gradle_file = Path("android/build.gradle")
           if not gradle_file.exists():
               gradle_file = Path("android/build.gradle.kts")
           if not gradle_file.exists():
               raise SystemExit("Android root Gradle file was not generated")
+
           source = gradle_file.read_text()
-          block = """\n// Keep every Android library plugin aligned with the app compile SDK.\nsubprojects { subproject ->\n    subproject.afterEvaluate {\n        def androidExtension = subproject.extensions.findByName('android')\n        if (androidExtension != null) {\n            androidExtension.compileSdkVersion(36)\n        }\n    }\n}\n"""
           if "Keep every Android library plugin aligned" not in source:
+              if gradle_file.suffix == ".kts":
+                  block = """
+          // Keep every Android library plugin aligned with the app compile SDK.
+          subprojects {
+              afterEvaluate {
+                  val androidExtension = extensions.findByName("android")
+                  if (androidExtension != null) {
+                      val setter = androidExtension.javaClass.methods.firstOrNull {
+                          it.name == "setCompileSdkVersion" && it.parameterCount == 1
+                      }
+                      setter?.invoke(androidExtension, 36)
+                  }
+              }
+          }
+          """
+              else:
+                  block = """
+          // Keep every Android library plugin aligned with the app compile SDK.
+          subprojects { subproject ->
+              subproject.afterEvaluate {
+                  def androidExtension = subproject.extensions.findByName('android')
+                  if (androidExtension != null) {
+                      androidExtension.compileSdkVersion(36)
+                  }
+              }
+          }
+          """
               gradle_file.write_text(source + block)
-          print("All Android subprojects configured for compileSdk 36")
+
+          print(f"Configured Android subprojects in {gradle_file} for compileSdk 36")
           PY
 
       - name: Install dependencies
