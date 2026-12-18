@@ -348,7 +348,10 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               : <String, dynamic>{};
           if (aiData['ai_available'] == true && aiData['search_terms'] is List) {
             searchTerms = List<String>.from(aiData['search_terms'])
-                .map((value) => value.trim())
+                .map((value) => value
+                    .replaceAll(RegExp(r'[^a-zA-Z0-9\\u0980-\\u09FF\\s-]'), ' ')
+                    .replaceAll(RegExp(r'\\s+'), ' ')
+                    .trim())
                 .where((value) => value.isNotEmpty)
                 .take(5)
                 .toList();
