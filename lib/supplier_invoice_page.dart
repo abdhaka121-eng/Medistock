@@ -24,8 +24,8 @@ class SupplierInvoicePage extends StatefulWidget {
 class _InvoiceLine {
   _InvoiceLine()
       : name = TextEditingController(),
-        quantity = TextEditingController(text: '1'),
-        packSize = TextEditingController(text: '1'),
+        quantity = TextEditingController(),
+        packSize = TextEditingController(),
         unitTp = TextEditingController();
 
   final TextEditingController name;
@@ -424,6 +424,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       setState(() => _error = 'সকল পণ্যের নাম, পরিমাণ, TP এবং Company Payable সঠিকভাবে দিন।');
       return;
     }
+    if (_lines.any((line) => _piecesTotal(line) == null)) {
+      setState(() => _error = 'লাল চিহ্নিত ঘর পূরণ করুন। প্রতি বক্সে পিস সংখ্যা না থাকলে PDF তৈরি করা যাবে না।');
+      return;
+    }
     setState(() => _busy = true);
     try {
       final doc = pw.Document();
@@ -607,12 +611,34 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     );
   }
 
-  Widget _field(TextEditingController controller, String label, {bool decimal = false}) {
+  Widget _field(
+    TextEditingController controller,
+    String label, {
+    bool decimal = false,
+    bool highlightMissing = false,
+  }) {
+    final missing = highlightMissing && controller.text.trim().isEmpty;
+    final normalBorder = OutlineInputBorder(
+      borderSide: BorderSide(
+        color: missing ? Colors.red : const Color(0xFFCBD5E1),
+        width: missing ? 1.6 : 1,
+      ),
+    );
     return TextField(
       controller: controller,
       onChanged: (_) => _refresh(),
       keyboardType: decimal ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-      decoration: InputDecoration(labelText: label, border: const OutlineInputBorder(), isDense: true),
+      decoration: InputDecoration(
+        labelText: label,
+        border: normalBorder,
+        enabledBorder: normalBorder,
+        focusedBorder: OutlineInputBorder(
+          borderSide: BorderSide(color: missing ? Colors.red : const Color(0xFF087F8C), width: 1.8),
+        ),
+        filled: missing,
+        fillColor: missing ? const Color(0xFFFFF1F0) : null,
+        isDense: true,
+      ),
     );
   }
 
@@ -652,14 +678,23 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                     rows: [
                       for (var i = 0; i < _lines.length; i++)
                         DataRow(cells: [
-                          DataCell(SizedBox(width: 190, child: _field(_lines[i].name, 'Product Name'))),
-                          DataCell(SizedBox(width: 105, child: _field(_lines[i].quantity, 'Box Qty', decimal: false))),
-                          DataCell(SizedBox(width: 105, child: _field(_lines[i].packSize, 'Pcs / Box', decimal: false))),
+                          DataCell(SizedBox(width: 190, child: _field(_lines[i].name, 'Product Name', highlightMissing: true))),
+                          DataCell(SizedBox(width: 105, child: _field(_lines[i].quantity, 'Box Qty', decimal: false, highlightMissing: true))),
+                          DataCell(SizedBox(width: 105, child: _field(_lines[i].packSize, 'Pcs / Box', decimal: false, highlightMissing: true))),
                           DataCell(SizedBox(width: 90, child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'প্রতি পিস', border: OutlineInputBorder(), isDense: true),
-                            child: Text((_piecesTotal(_lines[i]) ?? 0).toString(), textAlign: TextAlign.center),
+                            decoration: InputDecoration(
+                              labelText: 'প্রতি পিস',
+                              border: OutlineInputBorder(borderSide: BorderSide(
+                                color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
+                              )),
+                              isDense: true,
+                              filled: _piecesTotal(_lines[i]) == null,
+                              fillColor: _piecesTotal(_lines[i]) == null ? const Color(0xFFFFF1F0) : null,
+                            ),
+                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন', textAlign: TextAlign.center,
+                              style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)),
                           ))),
-                          DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true))),
+                          DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true, highlightMissing: true))),
                           DataCell(SizedBox(width: 125, child: InputDecorator(
                             decoration: const InputDecoration(labelText: 'Total TP', border: OutlineInputBorder(), isDense: true),
                             child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
@@ -683,17 +718,26 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                         _field(_lines[i].name, 'Product Name'),
                         const SizedBox(height: 8),
                         Row(children: [
-                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box')),
+                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true)),
                           const SizedBox(width: 8),
-                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity')),
+                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true)),
                         ]),
                         const SizedBox(height: 8),
                         Row(children: [
-                          Expanded(child: _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true)),
+                          Expanded(child: _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true, highlightMissing: true)),
                           const SizedBox(width: 8),
                           Expanded(child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'প্রতি পিস', border: OutlineInputBorder(), isDense: true),
-                            child: Text((_piecesTotal(_lines[i]) ?? 0).toString()),
+                            decoration: InputDecoration(
+                              labelText: 'প্রতি পিস',
+                              border: OutlineInputBorder(borderSide: BorderSide(
+                                color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
+                              )),
+                              isDense: true,
+                              filled: _piecesTotal(_lines[i]) == null,
+                              fillColor: _piecesTotal(_lines[i]) == null ? const Color(0xFFFFF1F0) : null,
+                            ),
+                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন',
+                              style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)),
                           )),
                         ]),
                         if (_lines.length > 1)
