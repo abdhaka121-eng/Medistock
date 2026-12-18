@@ -16,6 +16,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   String? _importProgress;
   String? _error;
   List<Map<String, dynamic>> _results = [];
+  List<String> _companyNames = [];
   Map<String, dynamic> _cfg = {
     'defaultLabel': 'Default', 'brandLabel': 'Brand',
     'genericLabel': 'Generic', 'indicationLabel': 'Indication',
@@ -44,6 +45,12 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       if (row != null && row['setting_value'] is Map) {
         _cfg = {..._cfg, ...Map<String, dynamic>.from(row['setting_value'])};
       }
+      try {
+        final companies = await db.from('pharma_companies').select('name')
+            .eq('is_active', true).order('name').limit(1000);
+        _companyNames = List<Map<String, dynamic>>.from(companies)
+            .map((row) => row['name'].toString()).toList();
+      } catch (_) {}
       _mode = 'default';
       if (mounted) setState(() {});
     } catch (_) {}
@@ -65,7 +72,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     setState(() { _loading = true; _error = null; });
     try {
       dynamic q = Supabase.instance.client.from('medicine_master').select(
-        'id,brand_name,generic_name,strength,dosage_form,use_for,description,unit_mrp,pack_mrp,source_name,source_url,data_status,verified_at,pharma_companies(name)');
+        'id,brand_name,generic_name,strength,dosage_form,pack_label,units_per_pack,use_for,description,unit_mrp,pack_mrp,source_name,source_url,data_status,verified_at,pharma_companies(name)');
       if (_mode == 'brand') {
         q = q.ilike('brand_name', '%' + term + '%');
       } else if (_mode == 'generic') {
@@ -162,67 +169,140 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   Future<void> _editMedicine({Map<String, dynamic>? item}) async {
     final controllers = <String, TextEditingController>{
       'brand_name': TextEditingController(text: item?['brand_name']?.toString() ?? ''),
+      'company': TextEditingController(text: ((item?['pharma_companies'] is Map) ? (item?['pharma_companies'] as Map)['name'] : '')?.toString() ?? ''),
       'generic_name': TextEditingController(text: item?['generic_name']?.toString() ?? ''),
       'strength': TextEditingController(text: item?['strength']?.toString() ?? ''),
       'dosage_form': TextEditingController(text: item?['dosage_form']?.toString() ?? ''),
-      'company': TextEditingController(text: ((item?['pharma_companies'] is Map) ? (item?['pharma_companies'] as Map)['name'] : '')?.toString() ?? ''),
+      'pack_label': TextEditingController(text: item?['pack_label']?.toString() ?? ''),
+      'units_per_pack': TextEditingController(text: item?['units_per_pack']?.toString() ?? ''),
       'use_for': TextEditingController(text: item?['use_for']?.toString() ?? ''),
-      'description': TextEditingController(text: item?['description']?.toString() ?? ''),
       'unit_mrp': TextEditingController(text: item?['unit_mrp']?.toString() ?? ''),
       'pack_mrp': TextEditingController(text: item?['pack_mrp']?.toString() ?? ''),
+      'description': TextEditingController(text: item?['description']?.toString() ?? ''),
       'source_name': TextEditingController(text: item?['source_name']?.toString() ?? ''),
       'source_url': TextEditingController(text: item?['source_url']?.toString() ?? ''),
     };
     bool verified = item?['data_status'] == 'verified';
     bool saving = false;
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final dialogWidth = screenWidth >= 1100
+        ? 1080.0
+        : (screenWidth * .92).clamp(340.0, 760.0).toDouble();
+
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, refresh) => AlertDialog(
-          title: Text(item == null ? 'ওষুধের তথ্য যোগ করুন' : 'ওষুধের তথ্য সম্পাদনা'),
+          title: Text(item == null ? 'নতুন Item Add' : 'ওষুধের তথ্য সম্পাদনা'),
           content: SizedBox(
-            width: 520,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final entry in controllers.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: TextField(
-                        controller: entry.value,
-                        keyboardType: ['unit_mrp', 'pack_mrp'].contains(entry.key)
-                            ? const TextInputType.numberWithOptions(decimal: true)
-                            : TextInputType.text,
-                        decoration: InputDecoration(
-                          labelText: {
-                            'brand_name': 'Brand Name *',
-                            'generic_name': 'Generic Name *',
-                            'strength': 'Strength',
-                            'dosage_form': 'Dosage Form',
-                            'company': 'প্রস্তুতকারক / কোম্পানি',
-                            'use_for': 'ব্যবহার / Indication',
-                            'description': 'বিস্তারিত বিবরণ',
-                            'unit_mrp': 'প্রতি ইউনিটের MRP',
-                            'pack_mrp': 'প্যাকের MRP',
-                            'source_name': 'তথ্যসূত্রের নাম',
-                            'source_url': 'তথ্যসূত্রের URL (https://)',
-                          }[entry.key],
-                          border: const OutlineInputBorder(),
-                        ),
-                        maxLines: entry.key == 'description' ? 3 : 1,
+            width: dialogWidth,
+            child: LayoutBuilder(
+              builder: (formContext, constraints) {
+                final columns = constraints.maxWidth >= 900
+                    ? 3
+                    : constraints.maxWidth >= 560
+                        ? 2
+                        : 1;
+                const gap = 12.0;
+                final fieldWidth =
+                    (constraints.maxWidth - (gap * (columns - 1))) / columns;
+
+                Widget buildField(MapEntry<String, TextEditingController> entry) {
+                  final key = entry.key;
+                  final label = {
+                    'brand_name': 'Item Name / Brand Name *',
+                    'generic_name': 'Generic Name *',
+                    'strength': 'Strength (MG)',
+                    'dosage_form': 'Dosage Form (Tablet / Capsule / Injection)',
+                    'company': 'Company Name',
+                    'pack_label': 'Pack Size / প্যাকের বিবরণ',
+                    'units_per_pack': 'এক প্যাকেটে পিস সংখ্যা',
+                    'use_for': 'ব্যবহার / Indication',
+                    'unit_mrp': 'প্রতি ইউনিটের MRP',
+                    'pack_mrp': 'প্যাকের MRP',
+                    'description': 'বিস্তারিত বিবরণ',
+                    'source_name': 'তথ্যসূত্রের নাম',
+                    'source_url': 'তথ্যসূত্রের URL (https://)',
+                  }[key]!;
+                  final numeric = ['unit_mrp', 'pack_mrp', 'units_per_pack'].contains(key);
+                  final maxLines = key == 'description' ? 3 : 1;
+
+                  Widget field;
+                  if (key == 'company') {
+                    field = Autocomplete<String>(
+                      initialValue: TextEditingValue(text: entry.value.text),
+                      optionsBuilder: (value) {
+                        final term = value.text.trim().toLowerCase();
+                        if (term.isEmpty) return const Iterable<String>.empty();
+                        return _companyNames.where(
+                          (name) => name.toLowerCase().contains(term),
+                        ).take(12);
+                      },
+                      onSelected: (value) {
+                        entry.value.text = value;
+                        refresh(() {});
+                      },
+                      fieldViewBuilder: (context, textController, focusNode, onSubmitted) {
+                        if (textController.text.isEmpty && entry.value.text.isNotEmpty) {
+                          textController.text = entry.value.text;
+                        }
+                        return TextField(
+                          controller: textController,
+                          focusNode: focusNode,
+                          onChanged: (value) => entry.value.text = value,
+                          onSubmitted: (_) => onSubmitted(),
+                          decoration: InputDecoration(
+                            labelText: label,
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                            suffixIcon: const Icon(Icons.search, size: 18),
+                          ),
+                        );
+                      },
+                    );
+                  } else {
+                    field = TextField(
+                      controller: entry.value,
+                      keyboardType: numeric
+                          ? const TextInputType.numberWithOptions(decimal: true)
+                          : TextInputType.text,
+                      maxLines: maxLines,
+                      decoration: InputDecoration(
+                        labelText: label,
+                        border: const OutlineInputBorder(),
+                        isDense: true,
                       ),
-                    ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: verified,
-                    onChanged: (value) => refresh(() => verified = value),
-                    title: const Text('যাচাই করে Public Website-এ প্রকাশ করুন'),
-                    subtitle: const Text('শুধু নির্ভরযোগ্য উৎস যাচাই করার পর চালু করুন।'),
+                    );
+                  }
+
+                  final fullWidth = key == 'description' || key == 'source_url';
+                  return SizedBox(
+                    width: fullWidth ? constraints.maxWidth : fieldWidth,
+                    child: field,
+                  );
+                }
+
+                return SingleChildScrollView(
+                  child: Wrap(
+                    spacing: gap,
+                    runSpacing: gap,
+                    children: [
+                      for (final entry in controllers.entries) buildField(entry),
+                      SizedBox(
+                        width: constraints.maxWidth,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: verified,
+                          onChanged: (value) => refresh(() => verified = value),
+                          title: const Text('যাচাই করে Public Website-এ প্রকাশ করুন'),
+                          subtitle: const Text('শুধু নির্ভরযোগ্য উৎস যাচাই করার পর চালু করুন।'),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                );
+              },
             ),
           ),
           actions: [
@@ -247,6 +327,15 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                 }
                 if (verified && (sourceName.isEmpty || !sourceUrl.startsWith('https://'))) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Public-এ প্রকাশের আগে তথ্যসূত্রের নাম ও HTTPS URL দিন।')));
+                  return;
+                }
+                final unitsPerPackText = controllers['units_per_pack']!.text.trim();
+                final unitsPerPack = unitsPerPackText.isEmpty
+                    ? null
+                    : num.tryParse(unitsPerPackText);
+                if (unitsPerPackText.isNotEmpty &&
+                    (unitsPerPack == null || unitsPerPack <= 0)) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('এক প্যাকেটে পিস সংখ্যা সঠিকভাবে লিখুন।')));
                   return;
                 }
                 refresh(() => saving = true);
@@ -277,14 +366,39 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                         'updated_at': now,
                       }).select('id').single();
                       companyId = created['id'].toString();
+                      _companyNames = [..._companyNames, companyName]..sort();
                     }
                   }
+
+                  // Prevent duplicate catalogue entries by manufacturer + brand + strength + dosage form.
+                  dynamic duplicateQuery = db.from('medicine_master')
+                      .select('id,strength,dosage_form')
+                      .ilike('brand_name', brand);
+                  duplicateQuery = companyId == null
+                      ? duplicateQuery.isFilter('company_id', null)
+                      : duplicateQuery.eq('company_id', companyId);
+                  final possibleDuplicates = await duplicateQuery;
+                  String normalize(String value) =>
+                      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+                  final normalizedStrength = normalize(controllers['strength']!.text.trim());
+                  final normalizedForm = normalize(controllers['dosage_form']!.text.trim());
+                  final duplicate = List<Map<String, dynamic>>.from(possibleDuplicates).any((row) {
+                    if (item != null && row['id'].toString() == item['id'].toString()) return false;
+                    return normalize(row['strength']?.toString() ?? '') == normalizedStrength &&
+                        normalize(row['dosage_form']?.toString() ?? '') == normalizedForm;
+                  });
+                  if (duplicate) {
+                    throw Exception('এই Company-তে একই Brand, Strength ও Dosage Form-এর Item আগে থেকেই আছে।');
+                  }
+
                   final payload = <String, dynamic>{
                     'company_id': companyId,
                     'brand_name': brand,
                     'generic_name': genericName,
                     'strength': controllers['strength']!.text.trim().isEmpty ? null : controllers['strength']!.text.trim(),
                     'dosage_form': controllers['dosage_form']!.text.trim().isEmpty ? null : controllers['dosage_form']!.text.trim(),
+                    'pack_label': controllers['pack_label']!.text.trim().isEmpty ? null : controllers['pack_label']!.text.trim(),
+                    'units_per_pack': unitsPerPack,
                     'use_for': controllers['use_for']!.text.trim().isEmpty ? null : controllers['use_for']!.text.trim(),
                     'description': controllers['description']!.text.trim().isEmpty ? null : controllers['description']!.text.trim().replaceAll(RegExp(r'জেনেরিক নাম\s*:-'), 'Generic Name :-'),
                     'unit_mrp': num.tryParse(controllers['unit_mrp']!.text.trim()),
@@ -307,7 +421,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                   _runSearch();
                 } catch (e) {
                   refresh(() => saving = false);
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সংরক্ষণ ব্যর্থ: ' + e.toString())));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('সংরক্ষণ ব্যর্থ: ' + e.toString().replaceFirst('Exception: ', ''))));
                 }
               },
               child: saving
@@ -322,8 +436,6 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       controller.dispose();
     }
   }
-
-
 
 
   Future<void> _manageCompanyProfile(Map<String, dynamic> company) async {
