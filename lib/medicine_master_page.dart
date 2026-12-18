@@ -194,6 +194,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       barrierDismissible: false,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, refresh) => AlertDialog(
+          constraints: BoxConstraints(maxWidth: dialogWidth),
           title: Text(item == null ? 'নতুন Item Add' : 'ওষুধের তথ্য সম্পাদনা'),
           content: SizedBox(
             width: dialogWidth,
