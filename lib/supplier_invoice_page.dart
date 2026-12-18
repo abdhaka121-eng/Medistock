@@ -632,43 +632,85 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           const SizedBox(height: 18),
           const Text('পণ্যের বিবরণ', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
-          for (var i = 0; i < _lines.length; i++)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(children: [
-                  _field(_lines[i].name, 'Product Name'),
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    Expanded(child: _field(_lines[i].packSize, 'Pack Size')),
-                    const SizedBox(width: 8),
-                    Expanded(child: _field(_lines[i].quantity, 'Quantity')),
-                  ]),
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    Expanded(child: _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true)),
-                    const SizedBox(width: 8),
-                    Expanded(child: InputDecorator(
-                      decoration: const InputDecoration(labelText: 'প্রতি পিস', border: OutlineInputBorder(), isDense: true),
-                      child: Text((_piecesTotal(_lines[i]) ?? 0).toString()),
-                    )),
-                  ]),
-                  if (_lines.length > 1)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton.icon(
-                        onPressed: () {
-                          setState(() {
-                            _lines.removeAt(i).dispose();
-                          });
-                        },
-                        icon: const Icon(Icons.delete_outline),
-                        label: const Text('Remove'),
-                      ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= 900) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: DataTable(
+                    columnSpacing: 14,
+                    headingRowColor: WidgetStateProperty.all(const Color(0xFFEAF2F5)),
+                    columns: const [
+                      DataColumn(label: Text('Item / Product Name')),
+                      DataColumn(label: Text('Box Quantity')),
+                      DataColumn(label: Text('Pieces / Box')),
+                      DataColumn(label: Text('প্রতি পিস')),
+                      DataColumn(label: Text('Unit TP (BDT)')),
+                      DataColumn(label: Text('Total TP (BDT)')),
+                      DataColumn(label: Text('')),
+                    ],
+                    rows: [
+                      for (var i = 0; i < _lines.length; i++)
+                        DataRow(cells: [
+                          DataCell(SizedBox(width: 190, child: _field(_lines[i].name, 'Product Name'))),
+                          DataCell(SizedBox(width: 105, child: _field(_lines[i].quantity, 'Box Qty', decimal: false))),
+                          DataCell(SizedBox(width: 105, child: _field(_lines[i].packSize, 'Pcs / Box', decimal: false))),
+                          DataCell(SizedBox(width: 90, child: InputDecorator(
+                            decoration: const InputDecoration(labelText: 'প্রতি পিস', border: OutlineInputBorder(), isDense: true),
+                            child: Text((_piecesTotal(_lines[i]) ?? 0).toString(), textAlign: TextAlign.center),
+                          ))),
+                          DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true))),
+                          DataCell(SizedBox(width: 125, child: InputDecorator(
+                            decoration: const InputDecoration(labelText: 'Total TP', border: OutlineInputBorder(), isDense: true),
+                            child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
+                          ))),
+                          DataCell(_lines.length > 1 ? IconButton(
+                            tooltip: 'Item বাদ দিন',
+                            onPressed: () => setState(() => _lines.removeAt(i).dispose()),
+                            icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          ) : const SizedBox(width: 36)),
+                        ]),
+                    ],
+                  ),
+                );
+              }
+              return Column(children: [
+                for (var i = 0; i < _lines.length; i++)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(children: [
+                        _field(_lines[i].name, 'Product Name'),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity')),
+                        ]),
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(child: _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true)),
+                          const SizedBox(width: 8),
+                          Expanded(child: InputDecorator(
+                            decoration: const InputDecoration(labelText: 'প্রতি পিস', border: OutlineInputBorder(), isDense: true),
+                            child: Text((_piecesTotal(_lines[i]) ?? 0).toString()),
+                          )),
+                        ]),
+                        if (_lines.length > 1)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: () => setState(() => _lines.removeAt(i).dispose()),
+                              icon: const Icon(Icons.delete_outline),
+                              label: const Text('Remove'),
+                            ),
+                          ),
+                      ]),
                     ),
-                ]),
-              ),
-            ),
+                  ),
+              ]);
+            },
+          ),
           OutlinedButton.icon(
             onPressed: () => setState(() => _lines.add(_InvoiceLine())),
             icon: const Icon(Icons.add),
