@@ -516,6 +516,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       setState(() => _error = 'JPG তৈরির আগে ইনভয়েসের সব তথ্য সঠিকভাবে পূরণ করুন।');
       return;
     }
+    if (_lines.any((line) => _piecesTotal(line) == null)) {
+      setState(() => _error = 'লাল চিহ্নিত ঘর পূরণ করুন। প্রতি বক্সে পিস সংখ্যা না থাকলে JPG তৈরি করা যাবে না।');
+      return;
+    }
     setState(() => _busy = true);
     try {
       final pngBytes = await _screenshot.captureFromWidget(
