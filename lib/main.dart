@@ -9,6 +9,7 @@ import 'pharmaceutical_vat_calculator.dart';
 import 'supplier_invoice_page.dart';
 import 'stock_management_page.dart';
 import 'medistock_ai_chat_page.dart';
+import 'website_publication_page.dart';
 import 'public_medicine_website.dart';
 import 'pharmaceutical_companies_page.dart';
 
@@ -75,6 +76,7 @@ class _DashboardPageState extends State<DashboardPage> {
     ('সেটিংস', Icons.settings_rounded),
     ('ফার্মাসিটিক্যাল কোম্পানি', Icons.business_rounded),
     ('বাংলা AI Chat', Icons.auto_awesome_rounded),
+    ('Website প্রকাশনা', Icons.public_rounded),
   ];
 
   int get mobileNavIndex {
@@ -100,7 +102,7 @@ class _DashboardPageState extends State<DashboardPage> {
           child: ListView(
             shrinkWrap: true,
             children: [
-              for (final i in [9, 3, 5, 6, 7, 8])
+              for (final i in [11, 9, 3, 5, 6, 7, 8, 10])
                 ListTile(
                   leading: Icon(sections[i].$2),
                   title: Text(sections[i].$1),
@@ -193,7 +195,9 @@ class _DashboardPageState extends State<DashboardPage> {
                         ? const StockManagementPage()
                         : selectedIndex == 3
                         ? const SupplierInvoicePage()
-                        : selectedIndex == 10
+                        : selectedIndex == 11
+                            ? const WebsitePublicationPage()
+                            : selectedIndex == 10
                             ? const MediStockAiChatPage()
                             : selectedIndex == 7
                         ? const UserManagementPage()
