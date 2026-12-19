@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -7,6 +8,7 @@ import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:screenshot/screenshot.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:file_saver/file_saver.dart';
 import 'package:share_plus/share_plus.dart';
@@ -125,9 +127,9 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
 
   Future<void> _analyzeInvoiceImages() async {
     final images = _sourceFiles.where((file) =>
-        ['jpg', 'jpeg', 'png'].contains(file.extension?.toLowerCase())).toList();
+        ['jpg', 'jpeg', 'png', 'webp'].contains(file.extension?.toLowerCase())).toList();
     if (images.isEmpty) {
-      _showUploadMessage('আগে একটি বিলের ছবি আপলোড করুন।');
+      _showUploadMessage('আগে একটি বিল বা পণ্যের ছবি আপলোড করুন।');
       return;
     }
 
@@ -135,35 +137,52 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       _busy = true;
       _error = null;
     });
-    final recognized = <String>[];
+    final results = <Map<String, dynamic>>[];
     try {
       for (final file in images) {
         final bytes = file.bytes;
         if (bytes == null || bytes.isEmpty) continue;
-        final text = await readInvoiceTextFromBytes(bytes);
-        if (text.trim().isNotEmpty) {
-          recognized.add('--- ' + file.name + ' ---\n' + text.trim());
+        if (bytes.length > 10 * 1024 * 1024) {
+          throw Exception('${file.name}: ছবিটি ১০ MB-এর বেশি। ছোট ছবি দিন।');
         }
+        final extension = file.extension?.toLowerCase();
+        final mimeType = extension == 'png'
+            ? 'image/png'
+            : extension == 'webp'
+                ? 'image/webp'
+                : 'image/jpeg';
+        final response = await Supabase.instance.client.functions.invoke(
+          'medistock-vision-analyze',
+          body: {
+            'mime_type': mimeType,
+            'image_base64': base64Encode(bytes),
+          },
+        );
+        final data = response.data;
+        if (data is! Map || data['ai_available'] != true || data['result'] is! Map) {
+          final message = data is Map
+              ? (data['error']?.toString() ?? 'AI বিশ্লেষণ সম্পন্ন হয়নি।')
+              : 'AI থেকে সঠিক ফল পাওয়া যায়নি।';
+          throw Exception(message);
+        }
+        results.add(Map<String, dynamic>.from(data['result'] as Map));
       }
+
       if (!mounted) return;
-      final fullText = recognized.join('\n\n');
-      if (fullText.trim().isEmpty) {
-        setState(() => _busy = false);
-        _showUploadMessage('ছবি থেকে লেখা পড়া যায়নি। পরিষ্কার ও সোজা ছবি দিয়ে আবার চেষ্টা করুন।');
-        return;
-      }
-      _applyRecognizedInvoiceText(fullText);
+      if (results.isEmpty) throw Exception('কোনো ছবি বিশ্লেষণ করা যায়নি।');
+      _applyVisionResults(results);
       setState(() => _busy = false);
-      final canCreateCopy = _totals != null;
+
+      final prettyResult = const JsonEncoder.withIndent('  ').convert(results);
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('ছবি থেকে পাওয়া তথ্য'),
+          title: const Text('AI Vision / Lens বিশ্লেষণ'),
           content: SizedBox(
-            width: 520,
+            width: 560,
             child: SingleChildScrollView(
               child: SelectableText(
-                fullText,
+                prettyResult,
                 style: const TextStyle(fontSize: 12, height: 1.5),
               ),
             ),
@@ -173,24 +192,66 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('তথ্য যাচাই করব'),
             ),
-            if (canCreateCopy)
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(dialogContext);
-                  _exportPdf();
-                },
-                icon: const Icon(Icons.picture_as_pdf),
-                label: const Text('PDF কপি তৈরি'),
-              ),
           ],
         ),
       );
     } catch (e) {
       if (mounted) {
         setState(() => _busy = false);
-        _showUploadMessage('ছবি পড়া যায়নি: ' + e.toString());
+        _showUploadMessage('AI Vision বিশ্লেষণ ব্যর্থ: ${e.toString()}');
       }
     }
+  }
+
+  void _applyVisionResults(List<Map<String, dynamic>> results) {
+    final detectedLines = <_InvoiceLine>[];
+    String? supplierName;
+    String? invoiceNumber;
+    String? companyPayable;
+
+    for (final result in results) {
+      supplierName ??= result['supplier_name']?.toString();
+      invoiceNumber ??= result['invoice_number']?.toString();
+      companyPayable ??= result['company_payable_bdt']?.toString();
+      final items = result['items'];
+      if (items is! List) continue;
+      for (final rawItem in items) {
+        if (rawItem is! Map) continue;
+        final item = _InvoiceLine();
+        item.name.text = (rawItem['item_name'] ?? rawItem['brand_name'] ?? '').toString();
+        item.quantity.text = rawItem['box_quantity']?.toString() ?? '';
+        item.packSize.text = rawItem['pieces_per_box']?.toString() ?? '';
+        item.unitTp.text = rawItem['unit_tp_bdt']?.toString() ?? '';
+        if (item.name.text.trim().isNotEmpty ||
+            item.quantity.text.trim().isNotEmpty ||
+            item.unitTp.text.trim().isNotEmpty) {
+          detectedLines.add(item);
+        } else {
+          item.dispose();
+        }
+      }
+    }
+
+    setState(() {
+      if (supplierName != null && supplierName.trim().isNotEmpty) {
+        _supplier.text = supplierName.trim();
+      }
+      if (invoiceNumber != null && invoiceNumber.trim().isNotEmpty) {
+        _invoiceNumber.text = invoiceNumber.trim();
+      }
+      if (companyPayable != null && companyPayable.trim().isNotEmpty) {
+        _companyPayable.text = companyPayable.replaceAll(',', '').trim();
+      }
+      if (detectedLines.isNotEmpty) {
+        for (final line in _lines) {
+          line.dispose();
+        }
+        _lines
+          ..clear()
+          ..addAll(detectedLines);
+      }
+      _error = null;
+    });
   }
 
   void _applyRecognizedInvoiceText(String text) {
@@ -276,7 +337,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                   ? _analyzeInvoiceImages
                   : null,
               icon: const Icon(Icons.visibility_outlined, size: 14),
-              label: const Text('আবিরের চোখে দেখা',
+              label: const Text('AI Lens বিশ্লেষণ',
                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF087F8C),
