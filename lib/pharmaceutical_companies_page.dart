@@ -204,10 +204,6 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
       backgroundColor: const Color(0xFFF3F6F8),
       appBar: AppBar(
         title: const Text('ফার্মাসিটিক্যাল কোম্পানি'),
-        bottom: const TabBar(isScrollable: true, tabs: [
-          Tab(icon: Icon(Icons.visibility_rounded), text: 'দেখানো / না দেখানো'),
-          Tab(icon: Icon(Icons.business_rounded), text: 'সকল কোম্পানির নাম'),
-        ]),
         backgroundColor: const Color(0xFF102A43),
         foregroundColor: Colors.white,
         actions: [
@@ -215,9 +211,26 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
             icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
-      body: FutureBuilder<List<Map<String, dynamic>>>(
-        future: _companiesFuture,
-        builder: (context, snapshot) {
+      body: Column(
+        children: [
+          Material(
+            color: const Color(0xFF102A43),
+            child: const TabBar(
+              isScrollable: false,
+              indicatorColor: Color(0xFF45D6C8),
+              indicatorWeight: 3,
+              labelColor: Colors.white,
+              unselectedLabelColor: Color(0xFFB8C7D1),
+              tabs: [
+                Tab(icon: Icon(Icons.visibility_rounded), text: 'দেখানো / না দেখানো'),
+                Tab(icon: Icon(Icons.business_rounded), text: 'সকল কোম্পানির নাম'),
+              ],
+            ),
+          ),
+          Expanded(
+            child: FutureBuilder<List<Map<String, dynamic>>>(
+              future: _companiesFuture,
+              builder: (context, snapshot) {
           if (snapshot.connectionState != ConnectionState.done) {
             return const Center(child: CircularProgressIndicator());
           }
@@ -363,7 +376,10 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
             ),
             ]),
           ]);
-        },
+              },
+            ),
+          ),
+        ],
       ),
     ),
     );
