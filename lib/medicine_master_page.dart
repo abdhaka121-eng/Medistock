@@ -292,12 +292,9 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                       for (final entry in controllers.entries) buildField(entry),
                       SizedBox(
                         width: constraints.maxWidth,
-                        child: SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          value: verified,
-                          onChanged: (value) => refresh(() => verified = value),
-                          title: const Text('যাচাই করে Public Website-এ প্রকাশ করুন'),
-                          subtitle: const Text('শুধু নির্ভরযোগ্য উৎস যাচাই করার পর চালু করুন।'),
+                        child: const Text(
+                          'নতুন Item সংরক্ষণের পর Website প্রকাশনা ঘরে যাবে। Admin যাচাই করে প্রকাশ না করা পর্যন্ত Public Website-এ দেখা যাবে না।',
+                          style: TextStyle(fontSize: 12, color: Color(0xFFB7791F)),
                         ),
                       ),
                     ],
@@ -392,7 +389,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     'source_name': sourceName.isEmpty ? null : sourceName,
                     'source_url': sourceUrl.isEmpty ? null : sourceUrl,
                     'data_status': verified ? 'verified' : 'pending',
-                    'verified_at': verified ? now : null,
+                    'verified_at': verified ? (item?['verified_at'] ?? now) : null,
                     'is_active': true,
                     'updated_at': now,
                   };
@@ -403,7 +400,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                   }
                   if (!mounted) return;
                   Navigator.pop(dialogContext);
-                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('ওষুধের তথ্য সংরক্ষণ হয়েছে।')));
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(item == null ? 'নতুন Item Website প্রকাশনার অপেক্ষায় সংরক্ষণ হয়েছে।' : 'ওষুধের তথ্য সংরক্ষণ হয়েছে।')));
                   _runSearch();
                 } catch (e) {
                   refresh(() => saving = false);
