@@ -25,7 +25,7 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
     final rows = await Supabase.instance.client
         .from('pharma_companies')
         .select('id,name,display_order,is_active,is_public')
-        .order('name', ascending: true);
+        .order('display_order', ascending: true).order('name', ascending: true);
     return List<Map<String, dynamic>>.from(rows);
   }
 
@@ -59,13 +59,18 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
 
   Future<void> _setVisibility(Set<String> selected, bool visible) async {
     if (_saving || selected.isEmpty) return;
-    final ids = selected.toList();
+    final ids = selected.toList(growable: false);
     setState(() => _saving = true);
     try {
-      await Supabase.instance.client
-          .from('pharma_companies')
-          .update({'is_public': visible})
-          .inFilter('id', ids);
+      // Send small batches so selecting all 225 companies works reliably.
+      const batchSize = 30;
+      for (var start = 0; start < ids.length; start += batchSize) {
+        final end = (start + batchSize < ids.length) ? start + batchSize : ids.length;
+        await Supabase.instance.client
+            .from('pharma_companies')
+            .update({'is_public': visible})
+            .inFilter('id', ids.sublist(start, end));
+      }
       if (!mounted) return;
       setState(() {
         selected.clear();
