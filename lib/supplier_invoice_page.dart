@@ -143,7 +143,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         final bytes = file.bytes;
         if (bytes == null || bytes.isEmpty) continue;
         if (bytes.length > 10 * 1024 * 1024) {
-          throw Exception('${file.name}: ছবিটি ১০ MB-এর বেশি। ছোট ছবি দিন।');
+          throw Exception('${file.name}: ফাইলটি ১০ MB-এর বেশি। ছোট PDF/ছবি দিন।');
         }
         final extension = file.extension?.toLowerCase();
         final mimeType = extension == 'pdf'
