@@ -1070,33 +1070,52 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                   SizedBox(height: 5),
                   Text('প্রস্তুতকারক প্রতিষ্ঠান সম্পর্কে জানুন এবং তাদের প্রকাশিত ওষুধের তালিকা দেখুন।', style: TextStyle(color: muted, fontSize: 12, height: 1.5)),
                 ])),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  IconButton(tooltip: 'আগের প্রতিষ্ঠান', onPressed: () => _scrollCompanies(-1),
-                    icon: const Icon(Icons.chevron_left_rounded, color: navy)),
-                  IconButton(tooltip: 'পরের প্রতিষ্ঠান', onPressed: () => _scrollCompanies(1),
-                    icon: const Icon(Icons.chevron_right_rounded, color: navy)),
-                  TextButton(onPressed: _showAllProducts, child: const Text('সব প্রতিষ্ঠান')),
-                ]),
+                TextButton(onPressed: _showAllProducts, child: const Text('সব প্রতিষ্ঠান')),
               ]))))),
           SliverToBoxAdapter(child: SizedBox(
             height: 153,
             child: _companies.isEmpty
               ? const Center(child: Text('কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12)))
-              : Scrollbar(
-                  controller: _companyScroll,
-                  thumbVisibility: true,
-                  trackVisibility: true,
-                  thickness: 4,
-                  radius: const Radius.circular(8),
-                  child: ListView.separated(
+              : LayoutBuilder(builder: (context, constraints) {
+                  final desktop = constraints.maxWidth >= 760;
+                  final list = Scrollbar(
                     controller: _companyScroll,
-                    padding: EdgeInsets.fromLTRB(horizontal, 0, horizontal, 10),
-                    scrollDirection: Axis.horizontal,
-                    itemCount: _companies.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
-                    itemBuilder: (_, i) => _companyCard(_companies[i], i),
-                  ),
-                ),
+                    thumbVisibility: true,
+                    trackVisibility: true,
+                    thickness: 5,
+                    radius: const Radius.circular(8),
+                    child: ListView.separated(
+                      controller: _companyScroll,
+                      padding: EdgeInsets.fromLTRB(desktop ? 4 : horizontal, 0, desktop ? 4 : horizontal, 10),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _companies.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => _companyCard(_companies[i], i),
+                    ),
+                  );
+                  if (!desktop) return list;
+                  Widget arrowButton(IconData icon, String tooltip, double direction) =>
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 35),
+                      child: Material(
+                        color: Colors.white,
+                        shape: const CircleBorder(),
+                        elevation: 3,
+                        child: IconButton(
+                          tooltip: tooltip,
+                          onPressed: () => _scrollCompanies(direction),
+                          icon: Icon(icon, color: teal, size: 29),
+                          iconSize: 29,
+                          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                        ),
+                      ),
+                    );
+                  return Row(children: [
+                    arrowButton(Icons.chevron_left_rounded, 'আগের প্রতিষ্ঠান দেখুন', -1),
+                    Expanded(child: list),
+                    arrowButton(Icons.chevron_right_rounded, 'পরের প্রতিষ্ঠান দেখুন', 1),
+                  ]);
+                }),
           )),
           SliverToBoxAdapter(child: Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 30, horizontal, 15),
