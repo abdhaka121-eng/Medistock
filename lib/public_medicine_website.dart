@@ -293,7 +293,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   Widget _companyCard(Map<String, dynamic> company, int index) {
     final colors = const [Color(0xFFE9F4FF), Color(0xFFE9F8F3), Color(0xFFF3EDFF), Color(0xFFFFF3E8)];
     return SizedBox(
-      width: double.infinity,
+      width: 178,
       child: InkWell(
         borderRadius: BorderRadius.circular(17),
         onTap: () => _showCompany(company),
@@ -1151,29 +1151,50 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                 ])),
                 TextButton(onPressed: _showAllCompanies, child: const Text('সব প্রতিষ্ঠান')),
               ]))))),
-          SliverToBoxAdapter(child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: horizontal),
-            child: Center(child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1240),
-              child: _companies.isEmpty
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 24),
-                    child: Center(child: Text('কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12))),
-                  )
-                : LayoutBuilder(builder: (context, constraints) {
-                    final columns = constraints.maxWidth >= 1100 ? 5
-                      : constraints.maxWidth >= 700 ? 4
-                      : constraints.maxWidth >= 380 ? 2 : 1;
-                    const gap = 12.0;
-                    final cardWidth = (constraints.maxWidth - (columns - 1) * gap) / columns;
-                    return Wrap(
-                      spacing: gap,
-                      runSpacing: gap,
-                      children: List.generate(_companies.length, (i) =>
-                        SizedBox(width: cardWidth, child: _companyCard(_companies[i], i))),
+          SliverToBoxAdapter(child: SizedBox(
+            height: 153,
+            child: _companies.isEmpty
+              ? const Center(child: Text('কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12)))
+              : LayoutBuilder(builder: (context, constraints) {
+                  final desktop = constraints.maxWidth >= 760;
+                  final list = Scrollbar(
+                    controller: _companyScroll,
+                    thumbVisibility: true,
+                    trackVisibility: true,
+                    thickness: 5,
+                    radius: const Radius.circular(8),
+                    child: ListView.separated(
+                      controller: _companyScroll,
+                      padding: EdgeInsets.fromLTRB(desktop ? 4 : horizontal, 0, desktop ? 4 : horizontal, 10),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _companies.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => _companyCard(_companies[i], i),
+                    ),
+                  );
+                  if (!desktop) return list;
+                  Widget arrowButton(IconData icon, String tooltip, double direction) =>
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 35),
+                      child: Material(
+                        color: Colors.white,
+                        shape: const CircleBorder(),
+                        elevation: 3,
+                        child: IconButton(
+                          tooltip: tooltip,
+                          onPressed: () => _scrollCompanies(direction),
+                          icon: Icon(icon, color: teal, size: 29),
+                          iconSize: 29,
+                          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                        ),
+                      ),
                     );
-                  }),
-            )),
+                  return Row(children: [
+                    arrowButton(Icons.chevron_left_rounded, 'আগের প্রতিষ্ঠান দেখুন', -1),
+                    Expanded(child: list),
+                    arrowButton(Icons.chevron_right_rounded, 'পরের প্রতিষ্ঠান দেখুন', 1),
+                  ]);
+                }),
           )),
           SliverToBoxAdapter(child: Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 30, horizontal, 15),
