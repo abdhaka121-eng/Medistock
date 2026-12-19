@@ -7,6 +7,7 @@ import 'medicine_master_page.dart';
 import 'user_management_page.dart';
 import 'pharmaceutical_vat_calculator.dart';
 import 'supplier_invoice_page.dart';
+import 'medistock_ai_chat_page.dart';
 import 'public_medicine_website.dart';
 import 'pharmaceutical_companies_page.dart';
 
@@ -72,6 +73,7 @@ class _DashboardPageState extends State<DashboardPage> {
     ('ব্যবহারকারী', Icons.people_alt_rounded),
     ('সেটিংস', Icons.settings_rounded),
     ('ফার্মাসিটিক্যাল কোম্পানি', Icons.business_rounded),
+    ('বাংলা AI Chat', Icons.auto_awesome_rounded),
   ];
 
   int get mobileNavIndex {
@@ -188,7 +190,9 @@ class _DashboardPageState extends State<DashboardPage> {
                         ? const PharmaceuticalCompaniesPage()
                         : selectedIndex == 3
                         ? const SupplierInvoicePage()
-                        : selectedIndex == 7
+                        : selectedIndex == 10
+                            ? const MediStockAiChatPage()
+                            : selectedIndex == 7
                         ? const UserManagementPage()
                         : selectedIndex == 8
                             ? const AdminPasswordResetPage()
