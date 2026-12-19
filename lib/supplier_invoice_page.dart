@@ -373,7 +373,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             'image_base64': base64Encode(bytes),
           },
         ).timeout(
-          const Duration(seconds: 90),
+          const Duration(seconds: 125),
           onTimeout: () => throw Exception('৯০ সেকেন্ডেও AI থেকে উত্তর আসেনি। ইন্টারনেট বা AI সার্ভার ধীর হতে পারে। আবার চেষ্টা করুন।'),
         );
         final data = response.data;
