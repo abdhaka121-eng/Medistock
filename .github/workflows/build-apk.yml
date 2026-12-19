@@ -13,7 +13,6 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,10 +28,11 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Configure Android app and ML Kit
+      - name: Configure app compileSdk and ML Kit dependencies
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
 
           gradle_file = next((p for p in (
               Path("android/app/build.gradle.kts"),
@@ -42,11 +42,11 @@ jobs:
               raise SystemExit("Android app Gradle file was not generated")
 
           source = gradle_file.read_text()
-          import re
-          pattern = r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?\d+"
-          source, count = re.subn(pattern, lambda m: m.group(1) + ("compileSdk = 36" if gradle_file.suffix == ".kts" else "compileSdkVersion 36"), source, count=1)
+          pattern = r"(?m)^(\s*)compileSdk(?:Version)?\b[^\r\n]*$"
+          replacement = lambda m: m.group(1) + ("compileSdk = 36" if gradle_file.suffix == ".kts" else "compileSdkVersion 36")
+          source, count = re.subn(pattern, replacement, source, count=1)
           if count != 1:
-              raise SystemExit("Could not safely set app compileSdk to 36")
+              raise SystemExit("Could not locate the app compileSdk declaration (including Flutter's variable form)")
 
           if gradle_file.suffix == ".kts":
               dependencies = [
@@ -65,18 +65,17 @@ jobs:
 
           marker = "com.google.mlkit:text-recognition-chinese:16.0.1"
           if marker not in source:
-              insertion = "dependencies {" + chr(10) + chr(10).join("    " + item for item in dependencies)
-              if "dependencies {" in source:
-                  source = source.replace("dependencies {", insertion, 1)
+              if re.search(r"(?m)^\s*dependencies\s*\{", source):
+                  source = re.sub(r"(?m)^(\s*dependencies\s*\{)", lambda m: m.group(1) + chr(10) + chr(10).join("    " + item for item in dependencies), source, count=1)
               else:
-                  source += chr(10) + insertion + chr(10) + "}" + chr(10)
+                  source += chr(10) + "dependencies {" + chr(10) + chr(10).join("    " + item for item in dependencies) + chr(10) + "}" + chr(10)
           if source.count(marker) != 1:
               raise SystemExit("ML Kit dependency insertion validation failed")
           gradle_file.write_text(source)
-          print(f"Configured {gradle_file}: compileSdk 36 and ML Kit dependencies")
+          print(f"App compileSdk set to 36 in {gradle_file}")
           PY
 
-      - name: Align Android plugin compile SDK before Gradle configuration
+      - name: Patch Android plugin compileSdk before Gradle starts
         run: |
           python3 - <<'PY'
           import json
@@ -85,60 +84,66 @@ jobs:
 
           metadata = Path(".flutter-plugins-dependencies")
           if not metadata.exists():
-              raise SystemExit("Flutter plugin metadata is missing; run flutter pub get first")
-
-          data = json.loads(metadata.read_text())
-          plugins = data.get("plugins", {}).get("android", [])
+              raise SystemExit("Flutter plugin metadata missing after flutter pub get")
+          plugins = json.loads(metadata.read_text()).get("plugins", {}).get("android", [])
           if not plugins:
-              raise SystemExit("No Android plugin entries found in Flutter metadata")
+              raise SystemExit("No Android plugins found in Flutter metadata")
 
           patched = []
-          unchanged = []
+          unresolved = []
           for plugin in plugins:
-              plugin_path = Path(plugin["path"])
-              candidates = [plugin_path / "android" / "build.gradle", plugin_path / "android" / "build.gradle.kts"]
+              root = Path(plugin["path"]) / "android"
+              candidates = [root / "build.gradle", root / "build.gradle.kts"]
               gradle_file = next((p for p in candidates if p.exists()), None)
               if gradle_file is None:
+                  unresolved.append(plugin.get("name", str(plugin["path"])) + ": no Android Gradle file")
                   continue
 
               source = gradle_file.read_text()
-              pattern = r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?\d+"
+              pattern = r"(?m)^(\s*)compileSdk(?:Version)?\b[^\r\n]*$"
               replacement = lambda m: m.group(1) + ("compileSdk = 36" if gradle_file.suffix == ".kts" else "compileSdkVersion 36")
               updated, count = re.subn(pattern, replacement, source)
               if count:
                   gradle_file.write_text(updated)
-                  patched.append((plugin.get("name", plugin_path.name), str(gradle_file), count))
+                  patched.append(plugin.get("name", root.parent.name))
               else:
-                  unchanged.append(plugin.get("name", plugin_path.name))
+                  # Keep a plugin's convention-based compileSdk if it does not declare one.
+                  unresolved.append(plugin.get("name", root.parent.name) + ": no explicit compileSdk")
 
-          for name, path, count in patched:
-              print(f"compileSdk 36: {name} ({count} declaration(s)) — {path}")
-          print(f"Android plugins inspected: {len(plugins)}; patched: {len(patched)}; no explicit compileSdk declaration: {len(unchanged)}")
+          print("Patched Android plugins to compileSdk 36: " + ", ".join(patched))
+          print("Plugins without explicit compileSdk (using plugin convention): " + ", ".join(unresolved))
           if not patched:
-              raise SystemExit("No Android plugin compileSdk declarations were patched")
+              raise SystemExit("No plugin compileSdk declarations were changed")
           PY
 
-      - name: Verify Android compile SDK declarations
+      - name: Verify app and plugin compileSdk configuration
         run: |
           python3 - <<'PY'
           import json
           import re
           from pathlib import Path
 
+          app = next((p for p in (Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")) if p.exists()), None)
+          if app is None:
+              raise SystemExit("App Gradle file missing")
+          app_text = app.read_text()
+          if not re.search(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?36\s*$", app_text):
+              raise SystemExit("App compileSdk is not exactly 36 after patch")
+
           metadata = json.loads(Path(".flutter-plugins-dependencies").read_text())
-          failures = []
+          bad = []
           for plugin in metadata.get("plugins", {}).get("android", []):
               root = Path(plugin["path"]) / "android"
               for gradle_file in (root / "build.gradle", root / "build.gradle.kts"):
                   if not gradle_file.exists():
                       continue
-                  source = gradle_file.read_text()
-                  for match in re.finditer(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?(\d+)", source):
-                      if int(match.group(1)) < 36:
-                          failures.append(f"{plugin.get('name')}: {gradle_file} still uses {match.group(1)}")
-          if failures:
-              raise SystemExit("\\n".join(failures))
-          print("All explicit Android plugin compileSdk declarations are 36 or higher.")
+                  for line in gradle_file.read_text().splitlines():
+                      match = re.match(r"^\s*compileSdk(?:Version)?\s*(?:=\s*)?(\d+)\s*$", line)
+                      if match and int(match.group(1)) < 36:
+                          bad.append(f"{plugin.get('name')}: {gradle_file} uses {match.group(1)}")
+          if bad:
+              raise SystemExit("\\n".join(bad))
+          print("Verified app compileSdk 36 and no Android plugin declares a lower numeric compileSdk.")
           PY
 
       - name: Build APK
