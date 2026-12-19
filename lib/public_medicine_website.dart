@@ -761,12 +761,12 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     final text = _v(value);
     if (text.isEmpty) return const SizedBox.shrink();
     return Container(width: double.infinity, margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(11)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 4),
-        Text(text, style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w600, height: 1.4)),
+        Text(label, style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Text(text, style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w600, height: 1.5)),
       ]),
     );
   }
@@ -834,14 +834,14 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       return Container(
         width: double.infinity,
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(11)),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, size: 18, color: navy), const SizedBox(width: 8),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
-            Text(value, style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w800)),
+            Text(label, style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Text(value, style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w800, height: 1.45)),
           ])),
         ]),
       );
@@ -860,14 +860,14 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         children: [
           Text(label, textAlign: TextAlign.center,
             maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 5),
+            style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
           if (calculation.isNotEmpty) Text(calculation, textAlign: TextAlign.center,
-            style: const TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
+            style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 5),
           Text(amount, textAlign: TextAlign.center,
             maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w900)),
+            style: const TextStyle(color: navy, fontSize: 20, fontWeight: FontWeight.w900)),
         ],
       ),
     );
@@ -889,20 +889,20 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             Row(children: [
               const Icon(Icons.verified_rounded, color: Color(0xFF219A79), size: 19), const SizedBox(width: 7),
               Expanded(child: Text(_v(item['brand_name']),
-                style: const TextStyle(fontSize: 22, height: 1.2, color: navy, fontWeight: FontWeight.w900))),
+                style: const TextStyle(fontSize: 30, height: 1.25, color: navy, fontWeight: FontWeight.w900))),
             ]),
             if (_v(item['dosage_form']).isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 5), child: Text(_dosageFormEnglish(item['dosage_form']),
-                style: const TextStyle(fontSize: 13, color: navy, fontWeight: FontWeight.w700))),
+                style: const TextStyle(fontSize: 16, color: navy, fontWeight: FontWeight.w700))),
             if (_v(item['generic_name']).isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 12), child: Text(_v(item['generic_name']),
-                style: const TextStyle(fontSize: 17, color: teal, fontWeight: FontWeight.w700))),
+                style: const TextStyle(fontSize: 20, color: teal, fontWeight: FontWeight.w700))),
             if (_v(item['strength']).isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 4), child: Text(_v(item['strength']),
-                style: const TextStyle(fontSize: 16, color: muted, fontWeight: FontWeight.w500))),
+                style: const TextStyle(fontSize: 18, color: muted, fontWeight: FontWeight.w500))),
             if (companyName.isNotEmpty)
               Padding(padding: const EdgeInsets.only(top: 4), child: Text(companyName,
-                style: const TextStyle(fontSize: 15, color: muted, fontWeight: FontWeight.w500))),
+                style: const TextStyle(fontSize: 17, color: muted, fontWeight: FontWeight.w500))),
           ],
         )),
         const SizedBox(height: 12),
@@ -938,7 +938,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
           child: Text(english
             ? 'This information is for general awareness only and is not a substitute for diagnosis or treatment. Consult a qualified healthcare professional before using any medicine.'
             : 'এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
-            style: const TextStyle(color: Color(0xFF795B20), fontSize: 11, height: 1.5))),
+            style: const TextStyle(color: Color(0xFF795B20), fontSize: 13, height: 1.6))),
       ]),
     );
   }
@@ -963,7 +963,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   @override
   Widget build(BuildContext context) {
     final width = MediaQuery.sizeOf(context).width;
-    final horizontal = width < 600 ? 18.0 : width < 1000 ? 36.0 : 72.0;
+    final horizontal = width < 600 ? 18.0 : width < 1000 ? 32.0 : 48.0;
     final columns = width >= 1100 ? 4 : width >= 760 ? 3 : 2;
     final showCatalog = _search.text.trim().isEmpty;
     final selectedCatalogIndex = _selected == null ? -1 : _catalog.indexWhere((item) => _v(item['id']) == _v(_selected!['id']));
@@ -1027,9 +1027,19 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                 _heroTrustChip(Icons.verified_user_outlined, 'Verified Information'),
               ]),
               _suggestions(),
-              if (_selected != null && (!showCatalog || selectedCatalogIndex < 0))
-                TapRegion(groupId: _selected, onTapOutside: (_) => _closeMedicine(), child: _details(_selected!)),
             ]))))),
+        if (_selected != null && (!showCatalog || selectedCatalogIndex < 0))
+          SliverToBoxAdapter(child: Padding(
+            padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 22),
+            child: Center(child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1440),
+              child: TapRegion(
+                groupId: _selected,
+                onTapOutside: (_) => _closeMedicine(),
+                child: _details(_selected!),
+              ),
+            )),
+          )),
         if (showCatalog) ...[
           SliverToBoxAdapter(child: Padding(
             padding: EdgeInsets.fromLTRB(horizontal, 27, horizontal, 13),
