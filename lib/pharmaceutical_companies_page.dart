@@ -315,6 +315,7 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
                   ),
             ),
             ]),
+            Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
               child: Row(children: [
@@ -360,6 +361,7 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
                     },
                   ),
             ),
+            ]),
           ]);
         },
       ),
