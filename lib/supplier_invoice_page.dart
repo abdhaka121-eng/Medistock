@@ -57,6 +57,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   String? _aiCurrentFile;
   int _aiCompletedFiles = 0;
   int _aiTotalFiles = 0;
+  bool _aiWaitingForResponse = false;
 
   @override
   void dispose() {
@@ -144,6 +145,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       _aiCurrentFile = null;
       _aiCompletedFiles = 0;
       _aiTotalFiles = documents.length;
+      _aiWaitingForResponse = false;
     });
     final results = <Map<String, dynamic>>[];
     try {
@@ -166,6 +168,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           setState(() {
             _aiCurrentFile = file.name;
             _aiStatus = 'Gemini 3.8 Flash Vision এখন বিলের ছবি/PDF পড়ছে এবং দৃশ্যমান তথ্য শনাক্ত করছে…';
+            _aiWaitingForResponse = true;
           });
         }
         final response = await Supabase.instance.client.functions.invoke(
@@ -186,6 +189,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           throw Exception(message);
         }
         results.add(Map<String, dynamic>.from(data['result'] as Map));
+        if (mounted) setState(() => _aiWaitingForResponse = false);
         if (mounted) {
           setState(() {
             _aiCompletedFiles = fileIndex + 1;
@@ -199,6 +203,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       setState(() {
         _aiStatus = 'বিশ্লেষণ সম্পন্ন। এখন শনাক্ত করা তথ্য যাচাইয়ের জন্য প্রস্তুত।';
         _aiCurrentFile = null;
+        _aiWaitingForResponse = false;
         _busy = false;
       });
       _applyVisionResults(results);
@@ -231,6 +236,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           _busy = false;
           _aiStatus = 'বিশ্লেষণ থেমে গেছে: ${e.toString()}';
           _aiCurrentFile = null;
+          _aiWaitingForResponse = false;
         });
         _showUploadMessage('AI Vision বিশ্লেষণ ব্যর্থ: ${e.toString()}');
       }
@@ -280,7 +286,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           if (_busy && _aiTotalFiles > 0) ...[
             const SizedBox(height: 10),
             LinearProgressIndicator(
-              value: _aiTotalFiles == 0 ? null : _aiCompletedFiles / _aiTotalFiles,
+              value: _aiWaitingForResponse || _aiTotalFiles == 0 ? null : _aiCompletedFiles / _aiTotalFiles,
               minHeight: 6,
               borderRadius: BorderRadius.circular(8),
               backgroundColor: Colors.white,
