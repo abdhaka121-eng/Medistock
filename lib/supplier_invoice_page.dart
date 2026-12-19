@@ -519,11 +519,18 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     String norm(Object? value) => (value ?? '').toString()
         .trim().toLowerCase().replaceAll(RegExp(r'[,\s]+'), '');
     void compare(int index, String key, TextEditingController controller, Object? aiValue) {
-      final manual = norm(controller.text);
-      final detected = norm(aiValue);
-      if (manual.isNotEmpty && detected.isNotEmpty && manual != detected) {
-        mismatches.add('$index-$key');
+      final manualText = controller.text.trim();
+      final detectedText = (aiValue ?? '').toString().trim();
+      if (manualText.isEmpty || detectedText.isEmpty) return;
+      bool same;
+      if (key == 'box_quantity' || key == 'pieces_per_box') {
+        same = int.tryParse(manualText) == int.tryParse(detectedText);
+      } else if (key == 'unit_tp') {
+        same = _tryParsePaisa(manualText) == _tryParsePaisa(detectedText);
+      } else {
+        same = norm(manualText) == norm(detectedText);
       }
+      if (!same) mismatches.add('$index-$key');
     }
     for (var i = 0; i < _lines.length; i++) {
       if (i >= detectedItems.length) {
@@ -538,6 +545,23 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       compare(i, 'box_quantity', _lines[i].quantity, item['box_quantity']);
       compare(i, 'pieces_per_box', _lines[i].packSize, item['pieces_per_box']);
       compare(i, 'unit_tp', _lines[i].unitTp, item['unit_tp_bdt']);
+      final uncertain = (item['uncertain_fields'] is List)
+          ? (item['uncertain_fields'] as List).map((v) => v.toString().toLowerCase()).toSet()
+          : <String>{};
+      const fieldKeys = {
+        'item_name': 'product_name',
+        'brand_name': 'product_name',
+        'generic_name': 'generic_name',
+        'strength': 'strength',
+        'dosage_form': 'dosage_form',
+        'box_quantity': 'box_quantity',
+        'pieces_per_box': 'pieces_per_box',
+        'unit_tp_bdt': 'unit_tp',
+        'line_total_bdt': 'line_total',
+      };
+      for (final entry in fieldKeys.entries) {
+        if (uncertain.contains(entry.key)) mismatches.add('$i-${entry.value}');
+      }
       final aiTotal = norm(item['line_total_bdt']);
       final localTotal = _lineTotal(_lines[i]) == null
           ? ''
