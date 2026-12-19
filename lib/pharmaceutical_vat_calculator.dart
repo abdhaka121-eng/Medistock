@@ -111,7 +111,7 @@ class _PharmaceuticalVatCalculatorState
       child: Row(
         children: [
           Expanded(
-            child: Text(
+            child: SelectableText(
               label,
               style: TextStyle(
                 fontSize: 14,
@@ -120,7 +120,7 @@ class _PharmaceuticalVatCalculatorState
               ),
             ),
           ),
-          Text(
+          SelectableText(
             value == null ? '—' : _formatPaisa(value),
             style: TextStyle(
               fontSize: strong ? 18 : 16,
@@ -325,18 +325,16 @@ class _PharmaceuticalVatCalculatorState
               ],
             ),
             const SizedBox(height: 11),
-            SelectionArea(
-              child: Column(
-                children: [
-                  _resultRow('Total TP', _tpPaisa),
-                  const Divider(height: 1, color: Color(0xFFE7EDF2)),
-                  _resultRow('Company Payable', _companyPayablePaisa),
-                  const Divider(height: 1, color: Color(0xFFE7EDF2)),
-                  _resultRow('Tax (৫%)', _vatPaisa),
-                  const Divider(height: 1, color: Color(0xFFE7EDF2)),
-                  _resultRow('MediStock Payable', _medistockPayablePaisa, strong: true),
-                ],
-              ),
+            Column(
+              children: [
+                _resultRow('Total TP', _tpPaisa),
+                const Divider(height: 1, color: Color(0xFFE7EDF2)),
+                _resultRow('Company Payable', _companyPayablePaisa),
+                const Divider(height: 1, color: Color(0xFFE7EDF2)),
+                _resultRow('Tax (৫%)', _vatPaisa),
+                const Divider(height: 1, color: Color(0xFFE7EDF2)),
+                _resultRow('MediStock Payable', _medistockPayablePaisa, strong: true),
+              ],
             ),
             const SizedBox(height: 12),
             const Row(
