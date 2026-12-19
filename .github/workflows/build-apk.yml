@@ -129,7 +129,7 @@ jobs:
           """
           if gradle_file.suffix == ".kts" and "def androidExtension" in block:
               raise SystemExit("Groovy syntax detected in Kotlin Gradle script")
-          if gradle_file.suffix == ".kts" and "subproject.afterEvaluate" not in block:
+          if gradle_file.suffix == ".kts" and "targetProject.afterEvaluate" not in block:
               raise SystemExit("Kotlin Gradle subproject configuration missing")
           gradle_file.write_text(source + block)
 
