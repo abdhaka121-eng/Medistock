@@ -50,6 +50,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
             .from('pharma_companies')
             .select('id,name')
             .eq('is_active', true)
+            .eq('is_public', true)
             .order('display_order')
             .order('name')
             .range(offset, offset + 999);
