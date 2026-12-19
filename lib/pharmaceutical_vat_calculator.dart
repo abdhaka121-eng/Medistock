@@ -109,7 +109,7 @@ class _PharmaceuticalVatCalculatorState
                   ),
                 ),
                 const SizedBox(height: 4),
-                SelectableText(
+                Text(
                   formatted,
                   style: TextStyle(
                     fontSize: strong ? 19 : 16,
@@ -316,21 +316,23 @@ class _PharmaceuticalVatCalculatorState
               ],
             ),
             const SizedBox(height: 11),
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final desktop = constraints.maxWidth >= 760;
-                final width = desktop ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
-                return Wrap(
-                  spacing: 12,
-                  runSpacing: 10,
-                  children: [
-                    SizedBox(width: width, child: _resultRow('Total TP', _tpPaisa)),
-                    SizedBox(width: width, child: _resultRow('Company Payable', _companyPayablePaisa)),
-                    SizedBox(width: width, child: _resultRow('Tax (৫%)', _vatPaisa)),
-                    SizedBox(width: width, child: _resultRow('MediStock Payable', _medistockPayablePaisa, strong: true)),
-                  ],
-                );
-              },
+            SelectionArea(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final desktop = constraints.maxWidth >= 760;
+                  final width = desktop ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
+                  return Wrap(
+                    spacing: 12,
+                    runSpacing: 10,
+                    children: [
+                      SizedBox(width: width, child: _resultRow('Total TP', _tpPaisa)),
+                      SizedBox(width: width, child: _resultRow('Company Payable', _companyPayablePaisa)),
+                      SizedBox(width: width, child: _resultRow('Tax (৫%)', _vatPaisa)),
+                      SizedBox(width: width, child: _resultRow('MediStock Payable', _medistockPayablePaisa, strong: true)),
+                    ],
+                  );
+                },
+              ),
             ),
             const SizedBox(height: 12),
             const Row(
