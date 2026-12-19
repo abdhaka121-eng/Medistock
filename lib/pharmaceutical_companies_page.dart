@@ -22,8 +22,7 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
     final rows = await Supabase.instance.client
         .from('pharma_companies')
         .select('id,name,display_order,is_active')
-        .order('display_order')
-        .order('name');
+        .order('name', ascending: true);
     return List<Map<String, dynamic>>.from(rows);
   }
 
