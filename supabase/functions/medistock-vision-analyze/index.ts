@@ -100,7 +100,7 @@ Rules:
   let lastError = "AI vision service temporarily unavailable.";
   for (let attempt = 1; attempt <= 2; attempt++) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 52_000);
+    const timer = setTimeout(() => controller.abort(), 38_000);
     try {
       const response = await fetch(endpoint, {
         method: "POST",
