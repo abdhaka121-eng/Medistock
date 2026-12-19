@@ -68,6 +68,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   final ImagePicker _imagePicker = ImagePicker();
   final List<PlatformFile> _sourceFiles = [];
   final List<_InvoiceLine> _lines = [_InvoiceLine()];
+  final List<String> _pharmaCompanyNames = [];
+  bool _loadingPharmaCompanies = false;
   String? _error;
   bool _busy = false;
   String _aiStatus = '';
@@ -75,6 +77,172 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   int _aiCompletedFiles = 0;
   int _aiTotalFiles = 0;
   bool _aiWaitingForResponse = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPharmaCompanies();
+  }
+
+  Future<void> _loadPharmaCompanies() async {
+    if (mounted) setState(() => _loadingPharmaCompanies = true);
+    try {
+      // Invoice supplier selection must include the complete pharmaceutical
+      // reference list, including entries not currently published/active.
+      final rows = await Supabase.instance.client
+          .from('pharma_companies')
+          .select('name')
+          .order('display_order')
+          .order('name');
+      final names = rows
+          .map<String>((row) => (row['name'] ?? '').toString().trim())
+          .where((name) => name.isNotEmpty)
+          .toSet()
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _pharmaCompanyNames
+          ..clear()
+          ..addAll(names);
+        _loadingPharmaCompanies = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _loadingPharmaCompanies = false);
+      _showUploadMessage('ফার্মাসিউটিক্যাল কোম্পানির তালিকা আনা যায়নি: $e');
+    }
+  }
+
+  Future<void> _chooseSupplier() async {
+    final searchController = TextEditingController();
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final query = searchController.text.trim().toLowerCase();
+          final matches = _pharmaCompanyNames
+              .where((name) => name.toLowerCase().contains(query))
+              .toList();
+          return AlertDialog(
+            title: const Text('Supplier নির্বাচন করুন'),
+            content: SizedBox(
+              width: 440,
+              height: 460,
+              child: Column(
+                children: [
+                  TextField(
+                    controller: searchController,
+                    autofocus: true,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'কোম্পানির নাম লিখে খুঁজুন',
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              onPressed: () {
+                                searchController.clear();
+                                setDialogState(() {});
+                              },
+                              icon: const Icon(Icons.close),
+                            ),
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        ListTile(
+                          leading: const CircleAvatar(
+                            backgroundColor: Color(0xFFFFF0D9),
+                            child: Icon(Icons.storefront_rounded, color: Color(0xFF9A5B00)),
+                          ),
+                          title: const Text('Local purchases',
+                              style: TextStyle(fontWeight: FontWeight.w800)),
+                          subtitle: const Text('স্থানীয় দোকান / স্থানীয় ক্রয়'),
+                          onTap: () => Navigator.pop(dialogContext, 'Local purchases'),
+                        ),
+                        const Divider(height: 1),
+                        if (_loadingPharmaCompanies)
+                          const Padding(
+                            padding: EdgeInsets.all(22),
+                            child: Center(child: CircularProgressIndicator()),
+                          )
+                        else if (matches.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(20),
+                            child: Text('কোনো কোম্পানির নাম পাওয়া যায়নি।'),
+                          )
+                        else
+                          for (final name in matches)
+                            ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.business_rounded,
+                                  color: Color(0xFF087F8C), size: 20),
+                              title: Text(name),
+                              onTap: () => Navigator.pop(dialogContext, name),
+                            ),
+                      ],
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${_pharmaCompanyNames.length}টি কোম্পানি তালিকাভুক্ত',
+                      style: const TextStyle(fontSize: 11, color: Color(0xFF627D98)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('বন্ধ করুন'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    searchController.dispose();
+    if (selected != null && mounted) {
+      setState(() {
+        _supplier.text = selected;
+        _error = null;
+      });
+    }
+  }
+
+  Widget _supplierSelector() {
+    return InkWell(
+      onTap: _chooseSupplier,
+      borderRadius: BorderRadius.circular(10),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: 'Supplier Name',
+          hintText: 'কোম্পানি নির্বাচন করতে চাপ দিন',
+          border: const OutlineInputBorder(),
+          enabledBorder: const OutlineInputBorder(
+            borderSide: BorderSide(color: Color(0xFFCBD5E1)),
+          ),
+          suffixIcon: Icon(
+            _loadingPharmaCompanies ? Icons.hourglass_top_rounded : Icons.search_rounded,
+            color: const Color(0xFF087F8C),
+          ),
+          isDense: true,
+        ),
+        child: Text(
+          _supplier.text.isEmpty ? 'কোম্পানি / Local purchases নির্বাচন করুন' : _supplier.text,
+          style: TextStyle(
+            color: _supplier.text.isEmpty ? const Color(0xFF829AB1) : const Color(0xFF102A43),
+            fontWeight: _supplier.text.isEmpty ? FontWeight.normal : FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -942,7 +1110,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         children: [
           _invoiceUploadBox(),
           const SizedBox(height: 16),
-          _field(_supplier, 'Supplier Name'),
+          _supplierSelector(),
           const SizedBox(height: 10),
           _field(_invoiceNumber, 'Invoice Number'),
           const SizedBox(height: 18),
