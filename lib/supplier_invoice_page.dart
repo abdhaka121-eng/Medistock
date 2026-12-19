@@ -126,10 +126,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   }
 
   Future<void> _analyzeInvoiceImages() async {
-    final images = _sourceFiles.where((file) =>
-        ['jpg', 'jpeg', 'png', 'webp'].contains(file.extension?.toLowerCase())).toList();
-    if (images.isEmpty) {
-      _showUploadMessage('আগে একটি বিল বা পণ্যের ছবি আপলোড করুন।');
+    final documents = _sourceFiles.where((file) =>
+        ['pdf', 'jpg', 'jpeg', 'png', 'webp'].contains(file.extension?.toLowerCase())).toList();
+    if (documents.isEmpty) {
+      _showUploadMessage('আগে একটি বিলের PDF বা ছবি আপলোড করুন।');
       return;
     }
 
@@ -139,18 +139,20 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     });
     final results = <Map<String, dynamic>>[];
     try {
-      for (final file in images) {
+      for (final file in documents) {
         final bytes = file.bytes;
         if (bytes == null || bytes.isEmpty) continue;
         if (bytes.length > 10 * 1024 * 1024) {
           throw Exception('${file.name}: ছবিটি ১০ MB-এর বেশি। ছোট ছবি দিন।');
         }
         final extension = file.extension?.toLowerCase();
-        final mimeType = extension == 'png'
-            ? 'image/png'
-            : extension == 'webp'
-                ? 'image/webp'
-                : 'image/jpeg';
+        final mimeType = extension == 'pdf'
+            ? 'application/pdf'
+            : extension == 'png'
+                ? 'image/png'
+                : extension == 'webp'
+                    ? 'image/webp'
+                    : 'image/jpeg';
         final response = await Supabase.instance.client.functions.invoke(
           'medistock-vision-analyze',
           body: {
@@ -333,11 +335,11 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             const SizedBox(width: 4),
             OutlinedButton.icon(
               onPressed: !_busy && _sourceFiles.any((file) =>
-                      ['jpg', 'jpeg', 'png', 'webp'].contains(file.extension?.toLowerCase()))
+                      ['pdf', 'jpg', 'jpeg', 'png', 'webp'].contains(file.extension?.toLowerCase()))
                   ? _analyzeInvoiceImages
                   : null,
               icon: const Icon(Icons.visibility_outlined, size: 14),
-              label: const Text('AI Lens বিশ্লেষণ',
+              label: const Text('AI PDF / Lens বিশ্লেষণ',
                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFF087F8C),
