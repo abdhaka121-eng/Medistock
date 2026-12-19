@@ -877,8 +877,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
               filled: true, fillColor: Colors.white, contentPadding: const EdgeInsets.symmetric(vertical: 15),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFFD9E2EC))),
               enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: const BorderSide(color: Color(0xFFD9E2EC)))))),
-          const SizedBox(width: 8),
-          Container(padding: const EdgeInsets.symmetric(horizontal: 8), decoration: BoxDecoration(color: Colors.white, border: Border.all(color: const Color(0xFFD9E2EC)), borderRadius: BorderRadius.circular(11)), child: _filters()),
+
         ]),
         const SizedBox(height: 6),
         const Text('ওষুধের English নাম অথবা Generic নাম লিখলেই সাজেশন দেখাবে।', style: TextStyle(fontSize: 11, color: Color(0xFF829AB1))),
