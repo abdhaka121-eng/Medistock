@@ -30,11 +30,33 @@ class _PharmaceuticalVatCalculatorState
   }
 
   int? _parsePaisa(String input) {
-    try {
-      return SupplierInvoiceTotals.parsePaisa(input);
-    } on FormatException {
-      return null;
+    // Parse a sequence of exact BDT amounts joined by + and -.
+    // Every operand is converted to integer paisa; no double arithmetic.
+    final expression = input.replaceAll(RegExp(r'\\s+'), '');
+    if (expression.isEmpty) return null;
+
+    final tokenPattern = RegExp(r'([+-]?)([0-9][0-9,]*(?:\\.[0-9]{1,2})?)');
+    var position = 0;
+    var total = 0;
+    var first = true;
+
+    for (final match in tokenPattern.allMatches(expression)) {
+      if (match.start != position) return null;
+      if (!first && match.group(1)!.isEmpty) return null;
+      if (first && match.group(1) == '-') return null;
+
+      try {
+        final amount = SupplierInvoiceTotals.parsePaisa(match.group(2)!);
+        total += match.group(1) == '-' ? -amount : amount;
+      } on FormatException {
+        return null;
+      }
+      position = match.end;
+      first = false;
     }
+
+    if (first || position != expression.length || total < 0) return null;
+    return total;
   }
 
   String _formatPaisa(int value) =>
@@ -46,7 +68,7 @@ class _PharmaceuticalVatCalculatorState
 
     setState(() {
       if (tp == null || company == null) {
-        _error = 'সঠিক টাকা লিখুন (সর্বোচ্চ ২ ঘর দশমিক)।';
+        _error = 'সঠিক হিসাব লিখুন; + ও - ব্যবহার করুন, প্রতিটি সংখ্যায় সর্বোচ্চ ২ ঘর দশমিক।';
         _tpPaisa = null;
         _companyPayablePaisa = null;
         _vatPaisa = null;
@@ -84,50 +106,37 @@ class _PharmaceuticalVatCalculatorState
       '$label: ${value == null ? '—' : _formatPaisa(value)}';
 
   Widget _resultRow(String label, int? value, {bool strong = false}) {
-    final formatted = value == null ? '—' : _formatPaisa(value);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: strong ? const Color(0xFFE8F5F3) : const Color(0xFFF7F9FB),
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(
-          color: strong ? const Color(0xFFB8DFD8) : const Color(0xFFE7EDF2),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: const Color(0xFF627D98),
-                    fontWeight: strong ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  formatted,
-                  style: TextStyle(
-                    fontSize: strong ? 19 : 16,
-                    fontWeight: FontWeight.w800,
-                    color: strong
-                        ? const Color(0xFF087F8C)
-                        : const Color(0xFF102A43),
-                  ),
-                ),
-              ],
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+                color: const Color(0xFF486581),
+              ),
             ),
           ),
+          Text(
+            value == null ? '—' : _formatPaisa(value),
+            style: TextStyle(
+              fontSize: strong ? 18 : 16,
+              fontWeight: FontWeight.w800,
+              color: strong
+                  ? const Color(0xFF087F8C)
+                  : const Color(0xFF102A43),
+            ),
+          ),
+          const SizedBox(width: 6),
           IconButton(
             tooltip: '$label কপি করুন',
             onPressed: value == null
                 ? null
                 : () => _copyText(_resultText(label, value), label: label),
-            icon: const Icon(Icons.copy_rounded, size: 19),
+            icon: const Icon(Icons.copy_rounded, size: 18),
             color: const Color(0xFF087F8C),
           ),
         ],
@@ -222,7 +231,7 @@ class _PharmaceuticalVatCalculatorState
                         onSubmitted: (_) => _calculate(),
                         decoration: InputDecoration(
                           labelText: 'Total TP (৳)',
-                          hintText: 'যেমন 12345.67',
+                          hintText: 'যেমন 1800.42+200-13.54',
                           prefixIcon: const Icon(Icons.receipt_long_outlined),
                           filled: true,
                           fillColor: const Color(0xFFF8FAFC),
@@ -240,7 +249,7 @@ class _PharmaceuticalVatCalculatorState
                         onSubmitted: (_) => _calculate(),
                         decoration: InputDecoration(
                           labelText: 'Company Payable (৳)',
-                          hintText: 'যেমন 15000.00',
+                          hintText: 'যেমন 2200.88-200+11.32',
                           prefixIcon: const Icon(Icons.business_center_outlined),
                           filled: true,
                           fillColor: const Color(0xFFF8FAFC),
@@ -317,21 +326,16 @@ class _PharmaceuticalVatCalculatorState
             ),
             const SizedBox(height: 11),
             SelectionArea(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final desktop = constraints.maxWidth >= 760;
-                  final width = desktop ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
-                  return Wrap(
-                    spacing: 12,
-                    runSpacing: 10,
-                    children: [
-                      SizedBox(width: width, child: _resultRow('Total TP', _tpPaisa)),
-                      SizedBox(width: width, child: _resultRow('Company Payable', _companyPayablePaisa)),
-                      SizedBox(width: width, child: _resultRow('Tax (৫%)', _vatPaisa)),
-                      SizedBox(width: width, child: _resultRow('MediStock Payable', _medistockPayablePaisa, strong: true)),
-                    ],
-                  );
-                },
+              child: Column(
+                children: [
+                  _resultRow('Total TP', _tpPaisa),
+                  const Divider(height: 1, color: Color(0xFFE7EDF2)),
+                  _resultRow('Company Payable', _companyPayablePaisa),
+                  const Divider(height: 1, color: Color(0xFFE7EDF2)),
+                  _resultRow('Tax (৫%)', _vatPaisa),
+                  const Divider(height: 1, color: Color(0xFFE7EDF2)),
+                  _resultRow('MediStock Payable', _medistockPayablePaisa, strong: true),
+                ],
               ),
             ),
             const SizedBox(height: 12),
