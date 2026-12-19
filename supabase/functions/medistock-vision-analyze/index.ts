@@ -47,8 +47,8 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
   const imageBase64 = String(body.image_base64 ?? "");
   const mimeType = String(body.mime_type ?? "").toLowerCase();
-  if (!["image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
-    return reply({ error: "শুধু JPG, PNG অথবা WebP ছবি দেওয়া যাবে।" }, 400);
+  if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
+    return reply({ error: "শুধু PDF, JPG, PNG অথবা WebP ফাইল দেওয়া যাবে।" }, 400);
   }
   if (!imageBase64 || imageBase64.length > 14_000_000) {
     return reply({ error: "ছবিটি খালি অথবা ১০ MB-এর বেশি। ছোট ছবি দিন।" }, 413);
