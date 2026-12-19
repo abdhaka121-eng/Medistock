@@ -811,7 +811,14 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   int? _lineVat(_InvoiceLine line) {
     final total = _lineTotal(line);
     if (total == null) return null;
-    return (total * 5 + 50) ~/ 100;
+    // Allocate the invoice-level 5% VAT across rows cumulatively so that
+    // displayed row VAT always adds up to the exact invoice VAT.
+    final index = _lines.indexOf(line);
+    final before = index <= 0
+        ? 0
+        : _lines.take(index).fold<int>(0, (sum, item) => sum + (_lineTotal(item) ?? 0));
+    int roundedVat(int paisa) => (paisa * 5 + 50) ~/ 100;
+    return roundedVat(before + total) - roundedVat(before);
   }
 
   int? _tryParsePaisa(String value) {
