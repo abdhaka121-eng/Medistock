@@ -8,6 +8,7 @@ import 'user_management_page.dart';
 import 'pharmaceutical_vat_calculator.dart';
 import 'supplier_invoice_page.dart';
 import 'public_medicine_website.dart';
+import 'pharmaceutical_companies_page.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -70,6 +71,7 @@ class _DashboardPageState extends State<DashboardPage> {
     ('রিপোর্ট', Icons.bar_chart_rounded),
     ('ব্যবহারকারী', Icons.people_alt_rounded),
     ('সেটিংস', Icons.settings_rounded),
+    ('ফার্মাসিটিক্যাল কোম্পানি', Icons.business_rounded),
   ];
 
   int get mobileNavIndex {
@@ -95,7 +97,7 @@ class _DashboardPageState extends State<DashboardPage> {
           child: ListView(
             shrinkWrap: true,
             children: [
-              for (final i in [3, 5, 6, 7, 8])
+              for (final i in [9, 3, 5, 6, 7, 8])
                 ListTile(
                   leading: Icon(sections[i].$2),
                   title: Text(sections[i].$1),
@@ -182,7 +184,9 @@ class _DashboardPageState extends State<DashboardPage> {
                 ? _dashboardContent(wide)
                 : selectedIndex == 1
                     ? const MedicineMasterPage()
-                    : selectedIndex == 3
+                    : selectedIndex == 9
+                        ? const PharmaceuticalCompaniesPage()
+                        : selectedIndex == 3
                         ? const SupplierInvoicePage()
                         : selectedIndex == 7
                         ? const UserManagementPage()
