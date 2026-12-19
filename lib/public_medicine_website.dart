@@ -138,6 +138,86 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     _loadCatalog(reset: true);
   }
 
+  Future<void> _showAllCompanies() async {
+    if (_companies.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('কোম্পানির তালিকা এখন পাওয়া যাচ্ছে না।')),
+      );
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        final dialogWidth = MediaQuery.sizeOf(dialogContext).width;
+        final columns = dialogWidth >= 1100 ? 4 : dialogWidth >= 700 ? 3 : dialogWidth >= 430 ? 2 : 1;
+        return AlertDialog(
+          title: Row(children: [
+            const Expanded(
+              child: Text('সব ফার্মাসিউটিক্যাল প্রতিষ্ঠান',
+                style: TextStyle(color: navy, fontWeight: FontWeight.w900, fontSize: 19)),
+            ),
+            Text('${_companies.length}টি',
+              style: const TextStyle(color: muted, fontSize: 12, fontWeight: FontWeight.w700)),
+          ]),
+          content: SizedBox(
+            width: 940,
+            height: MediaQuery.sizeOf(dialogContext).height * .68,
+            child: GridView.builder(
+              itemCount: _companies.length,
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                crossAxisSpacing: 10,
+                mainAxisSpacing: 10,
+                mainAxisExtent: 76,
+              ),
+              itemBuilder: (context, index) {
+                final company = _companies[index];
+                return Material(
+                  color: const Color(0xFFF4F8FA),
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      Navigator.of(dialogContext).pop();
+                      _showCompany(company);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                      child: Row(children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE2F1F2),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(Icons.factory_outlined, color: teal, size: 20),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(_v(company['name']),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: navy, fontSize: 12, fontWeight: FontWeight.w800)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('বন্ধ করুন'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
 
   Future<void> _showCompanyProfile(Map<String, dynamic> company) async {
     if (_profileLoading) return;
@@ -1070,7 +1150,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                   SizedBox(height: 5),
                   Text('প্রস্তুতকারক প্রতিষ্ঠান সম্পর্কে জানুন এবং তাদের প্রকাশিত ওষুধের তালিকা দেখুন।', style: TextStyle(color: muted, fontSize: 12, height: 1.5)),
                 ])),
-                TextButton(onPressed: _showAllProducts, child: const Text('সব প্রতিষ্ঠান')),
+                TextButton(onPressed: _showAllCompanies, child: const Text('সব প্রতিষ্ঠান')),
               ]))))),
           SliverToBoxAdapter(child: SizedBox(
             height: 153,
