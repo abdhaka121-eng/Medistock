@@ -54,7 +54,7 @@ Deno.serve(async (req: Request) => {
     return reply({ error: "ছবিটি খালি অথবা ১০ MB-এর বেশি। ছোট ছবি দিন।" }, 413);
   }
 
-  const prompt = `You are MediStock's visual document and medicine-pack recognition assistant. Inspect the supplied image directly using vision; do not rely on OCR-only assumptions.
+  const prompt = `You are MediStock's visual document and medicine-pack recognition assistant. Inspect the supplied image or PDF directly using vision; inspect all PDF pages and do not rely on OCR-only assumptions.
 Return ONLY valid JSON with this exact shape:
 {
  "supplier_name": string|null,
