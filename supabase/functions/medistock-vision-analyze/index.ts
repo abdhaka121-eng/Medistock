@@ -82,26 +82,59 @@ Rules:
 - If the image is a medicine package rather than an invoice, identify only clearly visible package text in the item fields and describe the package in visual_description.
 - All uncertain information must be explicitly flagged for human review.`;
 
-  const response = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" + encodeURIComponent(geminiKey),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ role: "user", parts: [
-          { text: prompt },
-          { inline_data: { mime_type: mimeType, data: imageBase64 } },
-        ] }],
-        generationConfig: { responseMimeType: "application/json", temperature: 0.1, maxOutputTokens: 5000 },
-      }),
-    },
-  );
-  if (!response.ok) {
-    const detail = await response.text();
-    console.error("Gemini vision error", response.status, detail.slice(0, 500));
-    return reply({ ai_available: false, error: "AI vision service temporarily unavailable." }, 502);
+  const endpoint =
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" +
+    encodeURIComponent(geminiKey);
+  const requestBody = JSON.stringify({
+    contents: [{ role: "user", parts: [
+      { text: prompt },
+      { inline_data: { mime_type: mimeType, data: imageBase64 } },
+    ] }],
+    generationConfig: { responseMimeType: "application/json", temperature: 0.1, maxOutputTokens: 3500 },
+  });
+
+  // Gemini can occasionally take unusually long or return 503 during demand spikes.
+  // Bound each attempt and retry transient failures once so the Edge Function
+  // returns a useful response before the caller's timeout.
+  let payload: any = null;
+  let lastError = "AI vision service temporarily unavailable.";
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 52_000);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: requestBody,
+        signal: controller.signal,
+      });
+      if (response.ok) {
+        payload = await response.json();
+        break;
+      }
+      const detail = await response.text();
+      console.error("Gemini vision error", {
+        status: response.status,
+        attempt,
+        detail: detail.slice(0, 350),
+      });
+      lastError = response.status === 429 || response.status >= 500
+        ? "Gemini AI সার্ভারে সাময়িক চাপ রয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
+        : "Gemini AI অনুরোধ গ্রহণ করেনি। ছবির ধরন ও তথ্য যাচাই করুন।";
+      if (!(response.status === 408 || response.status === 429 || response.status >= 500) || attempt === 2) {
+        return reply({ ai_available: false, error: lastError }, response.status >= 500 ? 503 : 400);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      console.error("Gemini vision request failed", { attempt, message });
+      lastError = "Gemini AI থেকে সময়মতো উত্তর পাওয়া যায়নি। আবার চেষ্টা করুন।";
+      if (attempt === 2) return reply({ ai_available: false, error: lastError }, 504);
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
   }
-  const payload = await response.json();
+  if (!payload) return reply({ ai_available: false, error: lastError }, 503);
   const output = payload?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("") ?? "";
   try {
     const parsed = JSON.parse(output);
