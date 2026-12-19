@@ -110,16 +110,15 @@ class _PharmaceuticalVatCalculatorState
       padding: const EdgeInsets.symmetric(vertical: 11),
       child: Row(
         children: [
-          Expanded(
-            child: SelectableText(
-              label,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
-                color: const Color(0xFF486581),
-              ),
+          SelectableText(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: strong ? FontWeight.w800 : FontWeight.w600,
+              color: const Color(0xFF486581),
             ),
           ),
+          const SizedBox(width: 10),
           SelectableText(
             value == null ? '—' : _formatPaisa(value),
             style: TextStyle(
