@@ -1319,8 +1319,56 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
               const SizedBox(height: 20),
               const Text('© MediStock  •  Smart Pharmacy Management & Medicine Information Platform',
                 textAlign: TextAlign.center, style: TextStyle(color: muted, fontSize: 10)),
-              TextButton(onPressed: () => Navigator.of(context).pushNamed('/admin'),
-                child: const Text('প্রশাসকের প্রবেশ', style: TextStyle(fontSize: 11, color: muted))),
+              const SizedBox(height: 22),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: const Color(0xFFDCE7EC)),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x0712344A), blurRadius: 16, offset: Offset(0, 5)),
+                  ],
+                ),
+                child: LayoutBuilder(builder: (context, constraints) {
+                  final compact = constraints.maxWidth < 520;
+                  final info = const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Admin Login', style: TextStyle(color: navy, fontSize: 16, fontWeight: FontWeight.w900)),
+                      SizedBox(height: 5),
+                      Text('অনুমোদিত প্রশাসক ও কর্মীদের জন্য নিরাপদ প্রবেশ।',
+                        style: TextStyle(color: muted, fontSize: 11, height: 1.5)),
+                    ],
+                  );
+                  final action = FilledButton.icon(
+                    onPressed: () => Navigator.of(context).pushNamed('/admin'),
+                    icon: const Icon(Icons.lock_outline_rounded, size: 17),
+                    label: const Text('এডমিন লগইন'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: navy,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                    ),
+                  );
+                  return compact
+                    ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        info,
+                        const SizedBox(height: 13),
+                        Align(alignment: Alignment.centerLeft, child: action),
+                      ])
+                    : Row(children: [
+                        const Icon(Icons.admin_panel_settings_rounded, color: teal, size: 29),
+                        const SizedBox(width: 13),
+                        Expanded(child: info),
+                        const SizedBox(width: 12),
+                        action,
+                      ]);
+                }),
+              ),
             ]))))),
       ])),
     );
