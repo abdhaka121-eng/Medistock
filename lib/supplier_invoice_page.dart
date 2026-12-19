@@ -43,17 +43,26 @@ class _UploadFeature extends StatelessWidget {
 class _InvoiceLine {
   _InvoiceLine()
       : name = TextEditingController(),
+        genericName = TextEditingController(),
+        strength = TextEditingController(),
+        dosageForm = TextEditingController(),
         quantity = TextEditingController(),
         packSize = TextEditingController(),
         unitTp = TextEditingController();
 
   final TextEditingController name;
+  final TextEditingController genericName;
+  final TextEditingController strength;
+  final TextEditingController dosageForm;
   final TextEditingController quantity;
   final TextEditingController packSize;
   final TextEditingController unitTp;
 
   void dispose() {
     name.dispose();
+    genericName.dispose();
+    strength.dispose();
+    dosageForm.dispose();
     quantity.dispose();
     packSize.dispose();
     unitTp.dispose();
@@ -77,6 +86,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   int _aiCompletedFiles = 0;
   int _aiTotalFiles = 0;
   bool _aiWaitingForResponse = false;
+  final Set<String> _aiMismatchFields = {};
 
   @override
   void initState() {
@@ -495,53 +505,52 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   }
 
   void _applyVisionResults(List<Map<String, dynamic>> results) {
-    final detectedLines = <_InvoiceLine>[];
-    String? supplierName;
-    String? invoiceNumber;
-    String? companyPayable;
-
+    // AI verifies only. It never replaces manually entered invoice values.
+    final detectedItems = <Map<String, dynamic>>[];
     for (final result in results) {
-      supplierName ??= result['supplier_name']?.toString();
-      invoiceNumber ??= result['invoice_number']?.toString();
-      companyPayable ??= result['company_payable_bdt']?.toString();
       final items = result['items'];
-      if (items is! List) continue;
-      for (final rawItem in items) {
-        if (rawItem is! Map) continue;
-        final item = _InvoiceLine();
-        item.name.text = (rawItem['item_name'] ?? rawItem['brand_name'] ?? '').toString();
-        item.quantity.text = rawItem['box_quantity']?.toString() ?? '';
-        item.packSize.text = rawItem['pieces_per_box']?.toString() ?? '';
-        item.unitTp.text = rawItem['unit_tp_bdt']?.toString() ?? '';
-        if (item.name.text.trim().isNotEmpty ||
-            item.quantity.text.trim().isNotEmpty ||
-            item.unitTp.text.trim().isNotEmpty) {
-          detectedLines.add(item);
-        } else {
-          item.dispose();
+      if (items is List) {
+        for (final item in items) {
+          if (item is Map) detectedItems.add(Map<String, dynamic>.from(item));
         }
       }
     }
-
+    final mismatches = <String>{};
+    String norm(Object? value) => (value ?? '').toString()
+        .trim().toLowerCase().replaceAll(RegExp(r'[,\\s]+'), '');
+    void compare(int index, String key, TextEditingController controller, Object? aiValue) {
+      final manual = norm(controller.text);
+      final detected = norm(aiValue);
+      if (manual.isNotEmpty && detected.isNotEmpty && manual != detected) {
+        mismatches.add('$index-$key');
+      }
+    }
+    for (var i = 0; i < _lines.length; i++) {
+      if (i >= detectedItems.length) {
+        mismatches.add('$i-ai_item_missing');
+        continue;
+      }
+      final item = detectedItems[i];
+      compare(i, 'product_name', _lines[i].name, item['item_name'] ?? item['brand_name']);
+      compare(i, 'generic_name', _lines[i].genericName, item['generic_name']);
+      compare(i, 'strength', _lines[i].strength, item['strength']);
+      compare(i, 'dosage_form', _lines[i].dosageForm, item['dosage_form']);
+      compare(i, 'box_quantity', _lines[i].quantity, item['box_quantity']);
+      compare(i, 'pieces_per_box', _lines[i].packSize, item['pieces_per_box']);
+      compare(i, 'unit_tp', _lines[i].unitTp, item['unit_tp_bdt']);
+      final aiTotal = norm(item['line_total_bdt']);
+      final localTotal = _lineTotal(_lines[i]) == null
+          ? ''
+          : norm(SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!));
+      if (aiTotal.isNotEmpty && localTotal.isNotEmpty && aiTotal != localTotal) {
+        mismatches.add('$i-line_total');
+      }
+    }
     setState(() {
-      if (supplierName != null && supplierName.trim().isNotEmpty) {
-        _supplier.text = supplierName.trim();
-      }
-      if (invoiceNumber != null && invoiceNumber.trim().isNotEmpty) {
-        _invoiceNumber.text = invoiceNumber.trim();
-      }
-      if (companyPayable != null && companyPayable.trim().isNotEmpty) {
-        _companyPayable.text = companyPayable.replaceAll(',', '').trim();
-      }
-      if (detectedLines.isNotEmpty) {
-        for (final line in _lines) {
-          line.dispose();
-        }
-        _lines
-          ..clear()
-          ..addAll(detectedLines);
-      }
-      _error = null;
+      _aiMismatchFields..clear()..addAll(mismatches);
+      _aiStatus = mismatches.isEmpty
+          ? 'AI যাচাই সম্পন্ন। হাতে দেওয়া তথ্য পরিবর্তন করা হয়নি; দৃশ্যমান কোনো অমিল পাওয়া যায়নি।'
+          : 'AI যাচাই সম্পন্ন। ${mismatches.length}টি ঘরে অমিল/পর্যালোচনার প্রয়োজন চিহ্নিত হয়েছে। হাতে দেওয়া তথ্য অপরিবর্তিত আছে।';
     });
   }
 
@@ -775,6 +784,12 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     return qty * unit;
   }
 
+  int? _lineVat(_InvoiceLine line) {
+    final total = _lineTotal(line);
+    if (total == null) return null;
+    return (total * 5 + 50) ~/ 100;
+  }
+
   int? _tryParsePaisa(String value) {
     try {
       return SupplierInvoiceTotals.parsePaisa(value);
@@ -817,8 +832,13 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       setState(() => _error = 'Supplier Name এবং Invoice Number পূরণ করুন.');
       return;
     }
-    if (_lines.isEmpty || _lines.any((line) => line.name.text.trim().isEmpty || _piecesTotal(line) == null || _lineTotal(line) == null)) {
-      setState(() => _error = 'প্রতিটি পণ্যের নাম, বক্সের পরিমাণ, প্রতি বক্সের পিস এবং Unit TP পূরণ করুন.');
+    if (_lines.isEmpty || _lines.any((line) =>
+        line.name.text.trim().isEmpty ||
+        line.genericName.text.trim().isEmpty ||
+        line.strength.text.trim().isEmpty ||
+        line.dosageForm.text.trim().isEmpty ||
+        _piecesTotal(line) == null || _lineTotal(line) == null)) {
+      setState(() => _error = 'প্রতিটি পণ্যের Product Name, Generic Name, Strength, Dosage Form, Box Quantity, Pieces/Box ও TP পূরণ করুন.');
       return;
     }
     final totalPieces = _lines.fold<int>(0, (sum, line) => sum + _piecesTotal(line)!);
@@ -838,6 +858,9 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     try {
       final payload = _lines.map((line) => {
         'product_name': line.name.text.trim(),
+        'generic_name': line.genericName.text.trim(),
+        'strength': line.strength.text.trim(),
+        'dosage_form': line.dosageForm.text.trim(),
         'box_quantity': int.parse(line.quantity.text.trim()),
         'pieces_per_box': int.parse(line.packSize.text.trim()),
         'unit_tp': SupplierInvoiceTotals.formatPaisa(_tryParsePaisa(line.unitTp.text)!),
@@ -855,6 +878,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         _supplier.clear(); _invoiceNumber.clear(); _companyPayable.clear(); _sourceFiles.clear();
         for (final line in _lines) { line.dispose(); }
         _lines..clear()..add(_InvoiceLine());
+        _aiMismatchFields.clear();
         _busy = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$addedটি আইটেম সফলভাবে স্টক ব্যবস্থাপনায় যোগ হয়েছে.')));
@@ -895,18 +919,21 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               pw.Text('Invoice No: ${_invoiceNumber.text.trim()}'),
               pw.SizedBox(height: 20),
               pw.TableHelper.fromTextArray(
-                headers: ['Product', 'Box Quantity', 'Pieces / Box', 'Unit TP (BDT)', 'Total Price (BDT)', 'Total Pieces'],
-                
+                headers: ['Product Name', 'Generic Name', 'Strength', 'Dosage Form', 'Box Qty', 'Pieces / Box', 'Total Pieces', 'TP / Box', 'Total Price', 'Tax 5%'],
                 data: _lines.map((line) => [
                   line.name.text.trim(),
+                  line.genericName.text.trim(),
+                  line.strength.text.trim(),
+                  line.dosageForm.text.trim(),
                   line.quantity.text.trim(),
                   line.packSize.text.trim(),
+                  (_piecesTotal(line) ?? 0).toString(),
                   line.unitTp.text.trim(),
                   SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!),
-                  (_piecesTotal(line) ?? 0).toString(),
+                  SupplierInvoiceTotals.formatPaisa(_lineVat(line) ?? 0),
                 ]).toList(),
                 headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                cellStyle: const pw.TextStyle(fontSize: 9),
+                cellStyle: const pw.TextStyle(fontSize: 8),
               ),
               pw.Spacer(),
               pw.Divider(),
@@ -1025,22 +1052,24 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           const SizedBox(height: 18),
           const Divider(),
           const Row(children: [
-            Expanded(flex: 4, child: Text('Product', style: TextStyle(fontWeight: FontWeight.bold))),
-            Expanded(child: Text('Box Qty', textAlign: TextAlign.end)),
-            Expanded(child: Text('Pieces / Box', textAlign: TextAlign.end)),
-            Expanded(flex: 2, child: Text('Total Price', textAlign: TextAlign.end)),
-            Expanded(child: Text('Total Pieces', textAlign: TextAlign.end)),
+            Expanded(flex: 3, child: Text('Product / Generic', style: TextStyle(fontWeight: FontWeight.bold))),
+            Expanded(child: Text('Strength / Form', textAlign: TextAlign.end)),
+            Expanded(child: Text('Box × Pcs', textAlign: TextAlign.end)),
+            Expanded(child: Text('Total Pcs', textAlign: TextAlign.end)),
+            Expanded(child: Text('TP', textAlign: TextAlign.end)),
+            Expanded(child: Text('Total + Tax', textAlign: TextAlign.end)),
           ]),
           const Divider(),
           for (final line in _lines)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 5),
               child: Row(children: [
-                Expanded(flex: 4, child: Text(line.name.text.trim())),
-                Expanded(child: Text(line.quantity.text.trim(), textAlign: TextAlign.end)),
-                Expanded(child: Text(line.packSize.text.trim(), textAlign: TextAlign.end)),
-                Expanded(flex: 2, child: Text(SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!), textAlign: TextAlign.end)),
+                Expanded(flex: 3, child: Text('${line.name.text.trim()} / ${line.genericName.text.trim()}')),
+                Expanded(child: Text('${line.strength.text.trim()} / ${line.dosageForm.text.trim()}', textAlign: TextAlign.end)),
+                Expanded(child: Text('${line.quantity.text.trim()} × ${line.packSize.text.trim()}', textAlign: TextAlign.end)),
                 Expanded(child: Text((_piecesTotal(line) ?? 0).toString(), textAlign: TextAlign.end)),
+                Expanded(child: Text(line.unitTp.text.trim(), textAlign: TextAlign.end)),
+                Expanded(child: Text('${SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!)} + ${SupplierInvoiceTotals.formatPaisa(_lineVat(line) ?? 0)}', textAlign: TextAlign.end)),
               ]),
             ),
           const Divider(),
@@ -1070,16 +1099,19 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     bool highlightMissing = false,
     bool positiveInteger = false,
     bool validMoney = false,
+    String? reviewKey,
   }) {
     final raw = controller.text.trim();
+    final mismatch = reviewKey != null && _aiMismatchFields.contains(reviewKey);
     final parsedInteger = positiveInteger ? int.tryParse(raw) : null;
     final missing = highlightMissing && (raw.isEmpty ||
         (positiveInteger && (parsedInteger == null || parsedInteger <= 0)) ||
         (validMoney && _tryParsePaisa(raw) == null));
+    final flagged = missing || mismatch;
     final normalBorder = OutlineInputBorder(
       borderSide: BorderSide(
-        color: missing ? Colors.red : const Color(0xFFCBD5E1),
-        width: missing ? 1.6 : 1,
+        color: flagged ? Colors.red : const Color(0xFFCBD5E1),
+        width: flagged ? 1.6 : 1,
       ),
     );
     return TextField(
@@ -1091,10 +1123,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         border: normalBorder,
         enabledBorder: normalBorder,
         focusedBorder: OutlineInputBorder(
-          borderSide: BorderSide(color: missing ? Colors.red : const Color(0xFF087F8C), width: 1.8),
+          borderSide: BorderSide(color: flagged ? Colors.red : const Color(0xFF087F8C), width: 1.8),
         ),
-        filled: missing,
-        fillColor: missing ? const Color(0xFFFFF1F0) : null,
+        filled: flagged,
+        fillColor: flagged ? const Color(0xFFFFF1F0) : null,
         isDense: true,
       ),
     );
@@ -1122,41 +1154,34 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                 return SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: DataTable(
-                    columnSpacing: 14,
+                    columnSpacing: 13,
                     headingRowColor: WidgetStateProperty.all(const Color(0xFFEAF2F5)),
                     columns: const [
-                      DataColumn(label: Text('Item / Product Name')),
+                      DataColumn(label: Text('Product Name')),
+                      DataColumn(label: Text('Generic Name')),
+                      DataColumn(label: Text('Strength (MG/ML)')),
+                      DataColumn(label: Text('Dosage Form')),
                       DataColumn(label: Text('Box Quantity')),
                       DataColumn(label: Text('Pieces / Box')),
-                      DataColumn(label: Text('Unit TP (BDT)')),
-                      DataColumn(label: Text('Total Price (BDT)')),
                       DataColumn(label: Text('Total Pieces')),
+                      DataColumn(label: Text('TP / Box (BDT)')),
+                      DataColumn(label: Text('Total Price (BDT)')),
+                      DataColumn(label: Text('Tax 5% (BDT)')),
                       DataColumn(label: Text('')),
                     ],
                     rows: [
                       for (var i = 0; i < _lines.length; i++)
                         DataRow(cells: [
-                          DataCell(SizedBox(width: 190, child: _field(_lines[i].name, 'Product Name', highlightMissing: true))),
-                          DataCell(SizedBox(width: 105, child: _field(_lines[i].quantity, 'Box Qty', decimal: false, highlightMissing: true, positiveInteger: true))),
-                          DataCell(SizedBox(width: 105, child: _field(_lines[i].packSize, 'Pcs / Box', decimal: false, highlightMissing: true, positiveInteger: true))),
-                          DataCell(SizedBox(width: 125, child: _field(_lines[i].unitTp, 'Unit TP', decimal: true, highlightMissing: true, validMoney: true))),
-                          DataCell(SizedBox(width: 125, child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Total Price', border: OutlineInputBorder(), isDense: true),
-                            child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
-                          ))),
-                          DataCell(SizedBox(width: 105, child: InputDecorator(
-                            decoration: InputDecoration(
-                              labelText: 'Total Pieces',
-                              border: OutlineInputBorder(borderSide: BorderSide(
-                                color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
-                              )),
-                              isDense: true,
-                              filled: _piecesTotal(_lines[i]) == null,
-                              fillColor: _piecesTotal(_lines[i]) == null ? const Color(0xFFFFF1F0) : null,
-                            ),
-                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন', textAlign: TextAlign.center,
-                              style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)),
-                          ))),
+                          DataCell(SizedBox(width: 170, child: _field(_lines[i].name, 'Product Name', highlightMissing: true, reviewKey: '$i-product_name'))),
+                          DataCell(SizedBox(width: 170, child: _field(_lines[i].genericName, 'Generic Name', highlightMissing: true, reviewKey: '$i-generic_name'))),
+                          DataCell(SizedBox(width: 115, child: _field(_lines[i].strength, 'Strength', highlightMissing: true, reviewKey: '$i-strength'))),
+                          DataCell(SizedBox(width: 125, child: _field(_lines[i].dosageForm, 'Dosage Form', highlightMissing: true, reviewKey: '$i-dosage_form'))),
+                          DataCell(SizedBox(width: 95, child: _field(_lines[i].quantity, 'Box Qty', highlightMissing: true, positiveInteger: true, reviewKey: '$i-box_quantity'))),
+                          DataCell(SizedBox(width: 95, child: _field(_lines[i].packSize, 'Pcs / Box', highlightMissing: true, positiveInteger: true, reviewKey: '$i-pieces_per_box'))),
+                          DataCell(SizedBox(width: 90, child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন', style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)))),
+                          DataCell(SizedBox(width: 110, child: _field(_lines[i].unitTp, 'TP / Box', decimal: true, highlightMissing: true, validMoney: true, reviewKey: '$i-unit_tp'))),
+                          DataCell(SizedBox(width: 115, child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)))),
+                          DataCell(SizedBox(width: 105, child: Text(_lineVat(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineVat(_lines[i])!)))),
                           DataCell(_lines.length > 1 ? IconButton(
                             tooltip: 'Item বাদ দিন',
                             onPressed: () => setState(() => _lines.removeAt(i).dispose()),
@@ -1173,34 +1198,38 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                     child: Padding(
                       padding: const EdgeInsets.all(12),
                       child: Column(children: [
-                        _field(_lines[i].name, 'Product Name', highlightMissing: true),
+                        _field(_lines[i].name, 'Product Name', highlightMissing: true, reviewKey: '$i-product_name'),
+                        const SizedBox(height: 8),
+                        _field(_lines[i].genericName, 'Generic Name', highlightMissing: true, reviewKey: '$i-generic_name'),
                         const SizedBox(height: 8),
                         Row(children: [
-                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true, positiveInteger: true)),
+                          Expanded(child: _field(_lines[i].strength, 'Strength (MG/ML)', highlightMissing: true, reviewKey: '$i-strength')),
                           const SizedBox(width: 8),
-                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true, positiveInteger: true)),
+                          Expanded(child: _field(_lines[i].dosageForm, 'Dosage Form', highlightMissing: true, reviewKey: '$i-dosage_form')),
                         ]),
                         const SizedBox(height: 8),
-                        _field(_lines[i].unitTp, 'Unit TP (BDT)', decimal: true, highlightMissing: true, validMoney: true),
+                        Row(children: [
+                          Expanded(child: _field(_lines[i].quantity, 'Box Quantity', highlightMissing: true, positiveInteger: true, reviewKey: '$i-box_quantity')),
+                          const SizedBox(width: 8),
+                          Expanded(child: _field(_lines[i].packSize, 'Pieces / Box', highlightMissing: true, positiveInteger: true, reviewKey: '$i-pieces_per_box')),
+                        ]),
+                        const SizedBox(height: 8),
+                        _field(_lines[i].unitTp, 'TP / Box (BDT)', decimal: true, highlightMissing: true, validMoney: true, reviewKey: '$i-unit_tp'),
                         const SizedBox(height: 8),
                         Row(children: [
+                          Expanded(child: InputDecorator(
+                            decoration: const InputDecoration(labelText: 'Total Pieces', border: OutlineInputBorder(), isDense: true),
+                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন'),
+                          )),
+                          const SizedBox(width: 8),
                           Expanded(child: InputDecorator(
                             decoration: const InputDecoration(labelText: 'Total Price (BDT)', border: OutlineInputBorder(), isDense: true),
                             child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
                           )),
                           const SizedBox(width: 8),
                           Expanded(child: InputDecorator(
-                            decoration: InputDecoration(
-                              labelText: 'Total Pieces',
-                              border: OutlineInputBorder(borderSide: BorderSide(
-                                color: _piecesTotal(_lines[i]) == null ? Colors.red : const Color(0xFFCBD5E1),
-                              )),
-                              isDense: true,
-                              filled: _piecesTotal(_lines[i]) == null,
-                              fillColor: _piecesTotal(_lines[i]) == null ? const Color(0xFFFFF1F0) : null,
-                            ),
-                            child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন',
-                              style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)),
+                            decoration: const InputDecoration(labelText: 'Tax 5% (BDT)', border: OutlineInputBorder(), isDense: true),
+                            child: Text(_lineVat(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineVat(_lines[i])!)),
                           )),
                         ]),
                         if (_lines.length > 1)
