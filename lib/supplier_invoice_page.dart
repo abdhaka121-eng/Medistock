@@ -441,7 +441,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   Widget _aiProgressPanel() {
     if (_aiStatus.isEmpty) return const SizedBox.shrink();
     final failed = _aiStatus.startsWith('বিশ্লেষণ থেমে গেছে:');
-    final complete = _aiStatus.startsWith('বিশ্লেষণ সম্পন্ন');
+    final complete = _aiStatus.startsWith('বিশ্লেষণ সম্পন্ন') || _aiStatus.startsWith('AI যাচাই সম্পন্ন');
     final statusColor = failed
         ? const Color(0xFFB42318)
         : complete
@@ -1116,7 +1116,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     );
     return TextField(
       controller: controller,
-      onChanged: (_) => _refresh(),
+      onChanged: (_) {
+        if (reviewKey != null) _aiMismatchFields.remove(reviewKey);
+        _refresh();
+      },
       keyboardType: decimal ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
       decoration: InputDecoration(
         labelText: label,
@@ -1180,7 +1183,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                           DataCell(SizedBox(width: 95, child: _field(_lines[i].packSize, 'Pcs / Box', highlightMissing: true, positiveInteger: true, reviewKey: '$i-pieces_per_box'))),
                           DataCell(SizedBox(width: 90, child: Text(_piecesTotal(_lines[i])?.toString() ?? 'তথ্য দিন', style: TextStyle(color: _piecesTotal(_lines[i]) == null ? Colors.red : null)))),
                           DataCell(SizedBox(width: 110, child: _field(_lines[i].unitTp, 'TP / Box', decimal: true, highlightMissing: true, validMoney: true, reviewKey: '$i-unit_tp'))),
-                          DataCell(SizedBox(width: 115, child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)))),
+                          DataCell(SizedBox(width: 115, child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!), style: TextStyle(color: _aiMismatchFields.contains('$i-line_total') ? Colors.red : null)))),
                           DataCell(SizedBox(width: 105, child: Text(_lineVat(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineVat(_lines[i])!)))),
                           DataCell(_lines.length > 1 ? IconButton(
                             tooltip: 'Item বাদ দিন',
@@ -1223,8 +1226,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                           )),
                           const SizedBox(width: 8),
                           Expanded(child: InputDecorator(
-                            decoration: const InputDecoration(labelText: 'Total Price (BDT)', border: OutlineInputBorder(), isDense: true),
-                            child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!)),
+                            decoration: InputDecoration(labelText: 'Total Price (BDT)', border: OutlineInputBorder(borderSide: BorderSide(color: _aiMismatchFields.contains('$i-line_total') ? Colors.red : const Color(0xFFCBD5E1))), isDense: true),
+                            child: Text(_lineTotal(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!), style: TextStyle(color: _aiMismatchFields.contains('$i-line_total') ? Colors.red : null)),
                           )),
                           const SizedBox(width: 8),
                           Expanded(child: InputDecorator(
