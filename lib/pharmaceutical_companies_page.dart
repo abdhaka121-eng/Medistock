@@ -11,6 +11,9 @@ class PharmaceuticalCompaniesPage extends StatefulWidget {
 class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPage> {
   final TextEditingController _search = TextEditingController();
   late Future<List<Map<String, dynamic>>> _companiesFuture;
+  final Set<String> _selectedVisible = {};
+  final Set<String> _selectedHidden = {};
+  bool _saving = false;
 
   @override
   void initState() {
@@ -21,13 +24,170 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
   Future<List<Map<String, dynamic>>> _loadCompanies() async {
     final rows = await Supabase.instance.client
         .from('pharma_companies')
-        .select('id,name,display_order,is_active')
+        .select('id,name,display_order,is_active,is_public')
         .order('name', ascending: true);
     return List<Map<String, dynamic>>.from(rows);
   }
 
   void _reload() {
-    setState(() => _companiesFuture = _loadCompanies());
+    setState(() {
+      _selectedVisible.clear();
+      _selectedHidden.clear();
+      _companiesFuture = _loadCompanies();
+    });
+  }
+
+  void _toggleSelection(Set<String> selected, String id, bool value) {
+    setState(() {
+      if (value) {
+        selected.add(id);
+      } else {
+        selected.remove(id);
+      }
+    });
+  }
+
+  void _selectAll(Set<String> selected, List<Map<String, dynamic>> companies, bool value) {
+    setState(() {
+      if (value) {
+        selected.addAll(companies.map((company) => company['id'].toString()));
+      } else {
+        selected.removeAll(companies.map((company) => company['id'].toString()));
+      }
+    });
+  }
+
+  Future<void> _setVisibility(Set<String> selected, bool visible) async {
+    if (_saving || selected.isEmpty) return;
+    final ids = selected.toList();
+    setState(() => _saving = true);
+    try {
+      await Supabase.instance.client
+          .from('pharma_companies')
+          .update({'is_public': visible})
+          .inFilter('id', ids);
+      if (!mounted) return;
+      setState(() {
+        selected.clear();
+        _companiesFuture = _loadCompanies();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(visible
+          ? '${ids.length}টি প্রতিষ্ঠান ওয়েবসাইটে দেখানোর জন্য নির্ধারণ করা হয়েছে।'
+          : '${ids.length}টি প্রতিষ্ঠান ওয়েবসাইট থেকে লুকানো হয়েছে।')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('পরিবর্তন সংরক্ষণ করা যায়নি: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _companySection({
+    required String title,
+    required String subtitle,
+    required List<Map<String, dynamic>> companies,
+    required Set<String> selected,
+    required bool visible,
+  }) {
+    final ids = companies.map((company) => company['id'].toString()).toSet();
+    final selectedCount = ids.intersection(selected).length;
+    final allSelected = companies.isNotEmpty && selectedCount == companies.length;
+    final someSelected = selectedCount > 0 && !allSelected;
+    final accent = visible ? const Color(0xFF087F8C) : const Color(0xFFB45309);
+
+    return Expanded(
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: const Color(0xFFDCE5EC)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
+              child: Row(children: [
+                Icon(visible ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                  color: accent, size: 19),
+                const SizedBox(width: 8),
+                Expanded(child: Text(title,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900,
+                    color: Color(0xFF243B53)))),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(color: accent.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(20)),
+                  child: Text('${companies.length}',
+                    style: TextStyle(color: accent, fontWeight: FontWeight.w800, fontSize: 12)),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(subtitle,
+                style: const TextStyle(color: Color(0xFF627D98), fontSize: 11)),
+            ),
+            CheckboxListTile(
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+              controlAffinity: ListTileControlAffinity.leading,
+              value: allSelected ? true : someSelected ? null : false,
+              tristate: true,
+              onChanged: _saving ? null : (value) => _selectAll(selected, companies, value == true),
+              title: const Text('Select All',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+              subtitle: Text('নির্বাচিত: $selectedCount',
+                style: const TextStyle(fontSize: 10, color: Color(0xFF829AB1))),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: companies.isEmpty
+                ? const Center(child: Text('কোনো প্রতিষ্ঠান নেই।',
+                    style: TextStyle(color: Color(0xFF829AB1), fontSize: 12)))
+                : ListView.separated(
+                    itemCount: companies.length,
+                    separatorBuilder: (_, __) => const Divider(height: 1, indent: 12, endIndent: 12),
+                    itemBuilder: (context, index) {
+                      final company = companies[index];
+                      final id = company['id'].toString();
+                      return CheckboxListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                        controlAffinity: ListTileControlAffinity.leading,
+                        value: selected.contains(id),
+                        onChanged: _saving ? null : (value) =>
+                          _toggleSelection(selected, id, value == true),
+                        title: Text(company['name']?.toString() ?? '',
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12, color: Color(0xFF243B53),
+                            fontWeight: FontWeight.w600)),
+                      );
+                    },
+                  ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: FilledButton.icon(
+                onPressed: _saving || selectedCount == 0
+                  ? null
+                  : () => _setVisibility(selected, visible ? false : true),
+                icon: Icon(visible ? Icons.visibility_off_rounded : Icons.visibility_rounded, size: 17),
+                label: Text(visible ? 'নির্বাচিতগুলো লুকান' : 'নির্বাচিতগুলো দেখান'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: accent,
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -45,11 +205,8 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
         backgroundColor: const Color(0xFF102A43),
         foregroundColor: Colors.white,
         actions: [
-          IconButton(
-            tooltip: 'রিফ্রেশ',
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          IconButton(tooltip: 'রিফ্রেশ', onPressed: _reload,
+            icon: const Icon(Icons.refresh_rounded)),
         ],
       ),
       body: FutureBuilder<List<Map<String, dynamic>>>(
@@ -62,20 +219,17 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.cloud_off_rounded, size: 42, color: Color(0xFF829AB1)),
-                    const SizedBox(height: 12),
-                    const Text('কোম্পানির তালিকা লোড করা যায়নি।'),
-                    const SizedBox(height: 8),
-                    Text(snapshot.error.toString(), textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 11, color: Color(0xFF829AB1))),
-                    const SizedBox(height: 12),
-                    FilledButton.icon(onPressed: _reload,
-                      icon: const Icon(Icons.refresh), label: const Text('আবার চেষ্টা করুন')),
-                  ],
-                ),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.cloud_off_rounded, size: 42, color: Color(0xFF829AB1)),
+                  const SizedBox(height: 12),
+                  const Text('কোম্পানির তালিকা লোড করা যায়নি।'),
+                  const SizedBox(height: 8),
+                  Text(snapshot.error.toString(), textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11, color: Color(0xFF829AB1))),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(onPressed: _reload, icon: const Icon(Icons.refresh),
+                    label: const Text('আবার চেষ্টা করুন')),
+                ]),
               ),
             );
           }
@@ -85,104 +239,75 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
           final filtered = companies.where((company) =>
             company['name']?.toString().toLowerCase().contains(query) ?? false
           ).toList();
+          final visible = filtered.where((company) => company['is_public'] == true).toList();
+          final hidden = filtered.where((company) => company['is_public'] != true).toList();
+          final wide = MediaQuery.sizeOf(context).width >= 900;
 
-          return Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
-                child: TextField(
-                  controller: _search,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(
-                    hintText: 'কোম্পানির নাম খুঁজুন',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _search.text.isEmpty ? null : IconButton(
-                      onPressed: () { _search.clear(); setState(() {}); },
-                      icon: const Icon(Icons.close_rounded),
-                    ),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: const BorderSide(color: Color(0xFFD9E2EC)),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(13),
-                      borderSide: const BorderSide(color: Color(0xFFD9E2EC)),
-                    ),
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: TextField(
+                controller: _search,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(
+                  hintText: 'কোম্পানির নাম খুঁজুন',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: _search.text.isEmpty ? null : IconButton(
+                    onPressed: () { _search.clear(); setState(() {}); },
+                    icon: const Icon(Icons.close_rounded),
                   ),
+                  filled: true,
+                  fillColor: Colors.white,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(13),
+                    borderSide: const BorderSide(color: Color(0xFFD9E2EC))),
+                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13),
+                    borderSide: const BorderSide(color: Color(0xFFD9E2EC))),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 2, 18, 10),
-                child: Row(
-                  children: [
-                    const Icon(Icons.business_rounded, size: 18, color: Color(0xFF087F8C)),
-                    const SizedBox(width: 8),
-                    Text('মোট কোম্পানি: ${companies.length}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF243B53))),
-                    const Spacer(),
-                    Text('দেখানো হচ্ছে: ${filtered.length}',
-                      style: const TextStyle(fontSize: 12, color: Color(0xFF627D98))),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: filtered.isEmpty
-                  ? const Center(child: Text('কোনো কোম্পানির নাম পাওয়া যায়নি।'))
-                  : LayoutBuilder(builder: (context, constraints) {
-                      final columns = constraints.maxWidth >= 1100 ? 4
-                        : constraints.maxWidth >= 700 ? 3
-                        : constraints.maxWidth >= 420 ? 2 : 1;
-                      return GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                        itemCount: filtered.length,
-                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: columns,
-                          mainAxisSpacing: 9,
-                          crossAxisSpacing: 9,
-                          mainAxisExtent: 66,
-                        ),
-                        itemBuilder: (context, index) {
-                          final company = filtered[index];
-                          return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: const Color(0xFFE1E8EF)),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 34,
-                                  height: 34,
-                                  alignment: Alignment.center,
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFE8F4F3),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text('${index + 1}',
-                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800,
-                                      color: Color(0xFF087F8C))),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(company['name']?.toString() ?? '',
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600,
-                                      color: Color(0xFF243B53))),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      );
-                    }),
-              ),
-            ],
-          );
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 2, 18, 10),
+              child: Row(children: [
+                const Icon(Icons.business_rounded, size: 18, color: Color(0xFF087F8C)),
+                const SizedBox(width: 8),
+                Text('মোট কোম্পানি: ${companies.length}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF243B53))),
+                const Spacer(),
+                Text('দেখানো: ${visible.length}  •  লুকানো: ${hidden.length}',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF627D98))),
+              ]),
+            ),
+            if (_saving) const LinearProgressIndicator(minHeight: 2),
+            Expanded(
+              child: wide
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      _companySection(title: 'ওয়েবসাইটে দেখানো হচ্ছে',
+                        subtitle: 'এখান থেকে নির্বাচন করে একসঙ্গে লুকাতে পারবেন।',
+                        companies: visible, selected: _selectedVisible, visible: true),
+                      const SizedBox(width: 12),
+                      _companySection(title: 'ওয়েবসাইটে দেখানো হচ্ছে না',
+                        subtitle: 'এখান থেকে নির্বাচন করে একসঙ্গে দেখাতে পারবেন।',
+                        companies: hidden, selected: _selectedHidden, visible: false),
+                    ]),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 2, 12, 14),
+                    children: [
+                      SizedBox(height: 420, child: _companySection(
+                        title: 'ওয়েবসাইটে দেখানো হচ্ছে',
+                        subtitle: 'এখান থেকে নির্বাচন করে একসঙ্গে লুকাতে পারবেন।',
+                        companies: visible, selected: _selectedVisible, visible: true)),
+                      const SizedBox(height: 12),
+                      SizedBox(height: 420, child: _companySection(
+                        title: 'ওয়েবসাইটে দেখানো হচ্ছে না',
+                        subtitle: 'এখান থেকে নির্বাচন করে একসঙ্গে দেখাতে পারবেন।',
+                        companies: hidden, selected: _selectedHidden, visible: false)),
+                    ],
+                  ),
+            ),
+          ]);
         },
       ),
     );
