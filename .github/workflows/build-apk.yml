@@ -78,7 +78,7 @@ jobs:
           print(f"Configured {gradle_file}: compileSdk 36 and ML Kit dependencies without nesting dependency blocks")
           PY
 
-      - name: Align Android plugin compile SDK
+      - name: Align every Android plugin compile SDK after project evaluation
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -90,50 +90,58 @@ jobs:
               raise SystemExit("Android root Gradle file was not generated")
 
           source = gradle_file.read_text()
-          if "Keep every Android library plugin aligned" not in source:
+          marker = "MEDISTOCK_FORCE_ANDROID_PLUGIN_COMPILE_SDK_36"
+          if marker not in source:
               if gradle_file.suffix == ".kts":
                   block = """
-          // Configure Android library plugins as soon as they are applied.
-          subprojects {
-              val targetProject = this
-              targetProject.plugins.withId("com.android.library") {
+          // MEDISTOCK_FORCE_ANDROID_PLUGIN_COMPILE_SDK_36
+          // Apply after every Android library plugin has completed its own configuration.
+          gradle.projectsEvaluated {
+              allprojects.forEach { targetProject ->
                   val androidExtension = targetProject.extensions.findByName("android")
                   if (androidExtension != null) {
-                      val setter = androidExtension.javaClass.methods.firstOrNull {
+                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
                           (it.name == "setCompileSdk" ||
                            it.name == "setCompileSdkVersion" ||
                            it.name == "compileSdkVersion") &&
                               it.parameterCount == 1 &&
                               (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
-                               it.parameterTypes[0] == Int::class.java)
+                               it.parameterTypes[0] == Int::class.javaObjectType)
                       }
-                      if (setter == null) {
-                          throw GradleException("Unable to set compileSdk 36 for plugin " + targetProject.name)
+                      if (compileSdkSetter == null) {
+                          throw GradleException("Cannot align Android compileSdk for " + targetProject.path)
                       }
-                      setter.invoke(androidExtension, 36)
+                      compileSdkSetter.invoke(androidExtension, 36)
+                      println("MediStock: compileSdk 36 enforced for " + targetProject.path)
                   }
               }
           }
           """
               else:
                   block = """
-          // Keep every Android library plugin aligned with the app compile SDK.
-          subprojects { subproject ->
-              subproject.afterEvaluate {
-                  def androidExtension = subproject.extensions.findByName('android')
+          // MEDISTOCK_FORCE_ANDROID_PLUGIN_COMPILE_SDK_36
+          // Apply after every Android library plugin has completed its own configuration.
+          gradle.projectsEvaluated {
+              allprojects { targetProject ->
+                  def androidExtension = targetProject.extensions.findByName('android')
                   if (androidExtension != null) {
-                      androidExtension.compileSdkVersion(36)
+                      def setter = androidExtension.class.methods.find { method ->
+                          ['setCompileSdk', 'setCompileSdkVersion', 'compileSdkVersion'].contains(method.name) &&
+                          method.parameterCount == 1 &&
+                          (method.parameterTypes[0] == Integer.TYPE || method.parameterTypes[0] == Integer)
+                      }
+                      if (setter == null) {
+                          throw new GradleException("Cannot align Android compileSdk for " + targetProject.path)
+                      }
+                      setter.invoke(androidExtension, 36)
+                      println("MediStock: compileSdk 36 enforced for " + targetProject.path)
                   }
               }
           }
           """
-          if gradle_file.suffix == ".kts" and "def androidExtension" in block:
-              raise SystemExit("Groovy syntax detected in Kotlin Gradle script")
-          if gradle_file.suffix == ".kts" and "targetProject.plugins.withId" not in block:
-              raise SystemExit("Kotlin Gradle subproject configuration missing")
-          gradle_file.write_text(source + block)
+              gradle_file.write_text(source + block)
 
-          print(f"Configured Android subprojects in {gradle_file} for compileSdk 36")
+          print("Configured final Android compileSdk alignment in " + str(gradle_file))
           PY
 
       - name: Install dependencies
