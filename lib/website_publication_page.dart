@@ -109,7 +109,7 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
   }
 
 
-  Future<void> _runAiForSection(Map<String, dynamic> item, String sectionKey, String sectionTitle, String instruction) async {
+  Future<void> _runAiForSection(Map<String, dynamic> item, String sectionTitle, String instruction) async {
     final medicineContext = <String, dynamic>{
       'Brand Name': item['brand_name'],
       'Generic Name': item['generic_name'],
@@ -133,6 +133,7 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
         ]),
       ),
     );
+    var loadingDialogOpen = true;
     try {
       final prompt = '''
 আপনি MediStock-এর medicine information research assistant। নিচের ওষুধটির শুধু "$sectionTitle" অংশ তৈরি/যাচাই করুন।
@@ -149,6 +150,7 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
       );
       if (!mounted) return;
       Navigator.of(context, rootNavigator: true).pop();
+      loadingDialogOpen = false;
       final data = response.data;
       if (data is! Map || data['reply'] == null) {
         throw Exception(data is Map ? (data['error'] ?? 'AI উত্তর দেয়নি।') : 'AI উত্তর পাওয়া যায়নি।');
@@ -175,7 +177,7 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
       );
     } catch (e) {
       if (mounted) {
-        Navigator.of(context, rootNavigator: true).maybePop();
+        if (loadingDialogOpen) Navigator.of(context, rootNavigator: true).maybePop();
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('AI কাজ সম্পন্ন করতে পারেনি: ${e.toString().replaceFirst('Exception: ', '')}'),
         ));
@@ -203,7 +205,7 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
           tooltip: 'এই অংশে AI দিয়ে কাজ শুরু করুন',
           visualDensity: VisualDensity.compact,
           onPressed: _publishing ? null : () => _runAiForSection(
-            item, title, title, instruction,
+            item, title, instruction,
           ),
           icon: const Icon(Icons.visibility_rounded, size: 19, color: Color(0xFF087F8C)),
         ),
