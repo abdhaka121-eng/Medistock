@@ -30,6 +30,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
 
   num _number(dynamic value) => value is num ? value : num.tryParse(value?.toString() ?? '') ?? 0;
   String _money(dynamic value) => '৳ ${_number(value).toStringAsFixed(2)}';
+  String _unitCost(dynamic value) => '৳ ${_number(value).toStringAsFixed(8)}';
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +118,7 @@ class _StockManagementPageState extends State<StockManagementPage> {
             Padding(padding: const EdgeInsets.only(top: 3), child: Text('Generic Name: ${row['generic_name']}', style: const TextStyle(fontSize: 11, color: Color(0xFF627D98)))),
           const Divider(height: 18),
           Wrap(spacing: 18, runSpacing: 8, children: [
-            _detail('প্রতি পিস ক্রয়মূল্য', _money(row['per_piece_purchase_cost'])),
+            _detail('প্রতি পিস ক্রয়মূল্য', _unitCost(row['per_piece_purchase_cost'])),
             _detail('ইনভয়েসের মোট মূল্য', _money(row['line_total'])),
             _detail('বক্স', '${row['box_quantity'] ?? '—'} × ${row['pieces_per_box'] ?? '—'} পিস'),
             _detail('সরবরাহকারী', supplier),
