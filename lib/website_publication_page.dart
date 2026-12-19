@@ -108,6 +108,157 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
     );
   }
 
+
+  Future<void> _runAiForSection(Map<String, dynamic> item, String sectionKey, String sectionTitle, String instruction) async {
+    final medicineContext = <String, dynamic>{
+      'Brand Name': item['brand_name'],
+      'Generic Name': item['generic_name'],
+      'Strength': item['strength'],
+      'Dosage Form': item['dosage_form'],
+      'Company': (item['pharma_companies'] is Map) ? item['pharma_companies']['name'] : null,
+      'Pack Size': item['pack_label'],
+      'Indication already recorded': item['use_for'],
+      'Description already recorded': item['description'],
+      'Source Name': item['source_name'],
+      'Source URL': item['source_url'],
+    };
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => const AlertDialog(
+        content: Row(children: [
+          SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)),
+          SizedBox(width: 14),
+          Expanded(child: Text('AI এই Item-এর নির্দিষ্ট অংশ নিয়ে কাজ শুরু করেছে...')),
+        ]),
+      ),
+    );
+    try {
+      final prompt = '''
+আপনি MediStock-এর medicine information research assistant। নিচের ওষুধটির শুধু "$sectionTitle" অংশ তৈরি/যাচাই করুন।
+ওষুধের তথ্য: ${medicineContext.entries.map((e) => '${e.key}: ${e.value ?? 'তথ্য নেই'}').join('\n')}
+কাজ: $instruction
+নিরাপত্তা: কোনো তথ্য অনুমান করে লিখবেন না। নির্ভরযোগ্য উৎসে নিশ্চিত না হলে স্পষ্টভাবে "যাচাইযোগ্য তথ্য পাওয়া যায়নি" বলুন। Brand/Generic/Strength/Manufacturer মিলিয়ে একই ওষুধ নিশ্চিত না হলে তথ্য প্রয়োগ করবেন না। রোগ নির্ণয়, ব্যক্তিগত চিকিৎসা বা রোগীভিত্তিক ডোজ দেবেন না। সাধারণ পাঠকের উপযোগী সহজ বাংলায় লিখুন, Generic Name ও মেডিকেল টার্ম ইংরেজিতে রাখুন। সম্ভাব্য নির্ভরযোগ্য তথ্যসূত্রের নাম/URL আলাদা করে দিন; বানানো URL দেবেন না। এটি Admin review-এর জন্য খসড়া, প্রকাশিত চিকিৎসা-পরামর্শ নয়।
+শুধু "$sectionTitle" অংশের খসড়া দিন; অন্য বিভাগ লিখবেন না।
+''';
+      final response = await Supabase.instance.client.functions.invoke(
+        'medistock-ai-chat',
+        body: {'messages': [
+          {'role': 'user', 'text': prompt}
+        ]},
+      );
+      if (!mounted) return;
+      Navigator.of(context, rootNavigator: true).pop();
+      final data = response.data;
+      if (data is! Map || data['reply'] == null) {
+        throw Exception(data is Map ? (data['error'] ?? 'AI উত্তর দেয়নি।') : 'AI উত্তর পাওয়া যায়নি।');
+      }
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(children: [
+            const Icon(Icons.auto_awesome, color: Color(0xFF087F8C)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('$sectionTitle — AI খসড়া')),
+          ]),
+          content: SizedBox(
+            width: 620,
+            child: SingleChildScrollView(child: SelectableText(
+              data['reply'].toString(),
+              style: const TextStyle(height: 1.5, fontSize: 13),
+            )),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('বন্ধ করুন')),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context, rootNavigator: true).maybePop();
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('AI কাজ সম্পন্ন করতে পারেনি: ${e.toString().replaceFirst('Exception: ', '')}'),
+        ));
+      }
+    }
+  }
+
+  Widget _aiSectionBox(Map<String, dynamic> item, String title, String subtitle, IconData icon, String instruction) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: const Color(0xFFDCE7ED)),
+      ),
+      padding: const EdgeInsets.fromLTRB(11, 10, 7, 10),
+      child: Row(children: [
+        Icon(icon, size: 20, color: const Color(0xFF087F8C)),
+        const SizedBox(width: 8),
+        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF243B53))),
+          const SizedBox(height: 2),
+          Text(subtitle, style: const TextStyle(fontSize: 10, color: Color(0xFF8293A3))),
+        ])),
+        IconButton(
+          tooltip: 'এই অংশে AI দিয়ে কাজ শুরু করুন',
+          visualDensity: VisualDensity.compact,
+          onPressed: _publishing ? null : () => _runAiForSection(
+            item, title, title, instruction,
+          ),
+          icon: const Icon(Icons.visibility_rounded, size: 19, color: Color(0xFF087F8C)),
+        ),
+      ]),
+    );
+  }
+
+  Widget _aiSections(Map<String, dynamic> item) {
+    final sections = <Widget>[
+      _aiSectionBox(item, 'ওষুধের পরিচিতি', 'Composition, শ্রেণি ও পরিচয়', Icons.medication_outlined,
+        'Composition, pharmacological class এবং ওষুধের পরিচয় লিখুন।'),
+      _aiSectionBox(item, 'ব্যবহার ও কার্যকারিতা', 'Uses, indications ও mechanism', Icons.health_and_safety_outlined,
+        'প্রমাণসমর্থিত ব্যবহার, indication এবং কীভাবে কাজ করে তা ব্যাখ্যা করুন।'),
+      _aiSectionBox(item, 'সেবনবিধি', 'সাধারণ নির্দেশনা ও dose সতর্কতা', Icons.schedule_rounded,
+        'শুধু অনুমোদিত লেবেল/লিফলেটে থাকা সাধারণ administration guidance দিন; ব্যক্তিগত dose নির্ধারণ নয়।'),
+      _aiSectionBox(item, 'পার্শ্বপ্রতিক্রিয়া', 'Common ও serious adverse effects', Icons.warning_amber_rounded,
+        'সাধারণ ও গুরুতর adverse effects এবং জরুরি সতর্কতার লক্ষণ লিখুন।'),
+      _aiSectionBox(item, 'সতর্কতা ও Contraindications', 'কারা সতর্ক থাকবেন', Icons.shield_outlined,
+        'Contraindications, precautions এবং বিশেষ ঝুঁকির বিষয় লিখুন।'),
+      _aiSectionBox(item, 'Drug Interactions', 'অন্যান্য ওষুধের সঙ্গে মিথস্ক্রিয়া', Icons.compare_arrows_rounded,
+        'গুরুত্বপূর্ণ clinically relevant drug interactions লিখুন; নিশ্চিত না হলে উল্লেখ করুন।'),
+      _aiSectionBox(item, 'গর্ভাবস্থা ও স্তন্যদান', 'Pregnancy ও breastfeeding', Icons.pregnant_woman_rounded,
+        'Pregnancy এবং lactation বিষয়ে নির্ভরযোগ্য তথ্য ও অনিশ্চয়তা লিখুন।'),
+      _aiSectionBox(item, 'শিশু ও বয়স্কদের সতর্কতা', 'বিশেষ জনগোষ্ঠী', Icons.family_restroom_rounded,
+        'শিশু ও বয়স্কদের ক্ষেত্রে প্রাসঙ্গিক সতর্কতা লিখুন; dose অনুমান করবেন না।'),
+      _aiSectionBox(item, 'সংরক্ষণ পদ্ধতি', 'Storage ও handling', Icons.inventory_2_outlined,
+        'প্রস্তুতকারকের নির্দেশনা অনুযায়ী storage condition ও handling লিখুন।'),
+      _aiSectionBox(item, 'প্রশ্নোত্তর (FAQ)', 'সাধারণ ব্যবহারকারীর প্রশ্ন', Icons.quiz_outlined,
+        'ওষুধটি নিয়ে সাধারণ মানুষের সম্ভাব্য ৫-৭টি প্রশ্ন ও নিরাপদ, তথ্যভিত্তিক উত্তর দিন।'),
+      _aiSectionBox(item, 'তথ্যসূত্র', 'Official leaflet ও trusted sources', Icons.source_outlined,
+        'এই নির্দিষ্ট ওষুধের নির্ভরযোগ্য official source, leaflet ও regulator reference শনাক্ত করুন।'),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 15),
+      const Text('Public Website-এর বিস্তারিত তথ্য — AI Option Box',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Color(0xFF102A43))),
+      const SizedBox(height: 4),
+      const Text('প্রতিটি Box-এর চোখের আইকনে চাপলে AI শুধু ওই অংশের খসড়া তৈরি করবে।',
+        style: TextStyle(fontSize: 11, color: Color(0xFF627D98))),
+      const SizedBox(height: 9),
+      LayoutBuilder(builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 700 ? 2 : 1;
+        return GridView.count(
+          crossAxisCount: columns,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          childAspectRatio: columns == 2 ? 4.7 : 5.0,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+          children: sections,
+        );
+      }),
+    ]);
+  }
+
   Widget _itemCard(Map<String, dynamic> item) {
     final company = item['pharma_companies'];
     final companyName = company is Map ? company['name'] : null;
@@ -142,6 +293,7 @@ class _WebsitePublicationPageState extends State<WebsitePublicationPage> {
           _detail('Source URL', item['source_url']),
           if ((item['description'] ?? '').toString().trim().isNotEmpty)
             _detail('বিবরণ', item['description']),
+          _aiSections(item),
           const SizedBox(height: 13),
           SizedBox(
             width: double.infinity,
