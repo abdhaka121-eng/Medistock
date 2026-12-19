@@ -517,7 +517,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     }
     final mismatches = <String>{};
     String norm(Object? value) => (value ?? '').toString()
-        .trim().toLowerCase().replaceAll(RegExp(r'[,\\s]+'), '');
+        .trim().toLowerCase().replaceAll(RegExp(r'[,\s]+'), '');
     void compare(int index, String key, TextEditingController controller, Object? aiValue) {
       final manual = norm(controller.text);
       final detected = norm(aiValue);
@@ -1184,7 +1184,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                           DataCell(SizedBox(width: 105, child: Text(_lineVat(_lines[i]) == null ? '—' : SupplierInvoiceTotals.formatPaisa(_lineVat(_lines[i])!)))),
                           DataCell(_lines.length > 1 ? IconButton(
                             tooltip: 'Item বাদ দিন',
-                            onPressed: () => setState(() => _lines.removeAt(i).dispose()),
+                            onPressed: () => setState(() { _lines.removeAt(i).dispose(); _aiMismatchFields.clear(); }),
                             icon: const Icon(Icons.delete_outline, color: Colors.red),
                           ) : const SizedBox(width: 36)),
                         ]),
