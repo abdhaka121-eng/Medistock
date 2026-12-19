@@ -47,10 +47,8 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
       final all = <Map<String, dynamic>>[];
       for (var offset = 0; ; offset += 1000) {
         final rows = await client
-            .from('pharma_companies')
-            .select('id,name')
-            .eq('is_active', true)
-            .eq('is_public', true)
+            .from('public_top_pharma_companies')
+            .select('id,name,display_order')
             .order('display_order')
             .order('name')
             .range(offset, offset + 999);
