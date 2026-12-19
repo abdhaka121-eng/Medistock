@@ -12,6 +12,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   final _search = TextEditingController();
   final _focus = FocusNode();
   final _pageScroll = ScrollController(initialScrollOffset: 0, keepScrollOffset: false);
+  final _companyScroll = ScrollController();
   Timer? _timer;
   bool _loading = false;
   String? _error;
@@ -107,6 +108,12 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         setState(() => _catalogLoading = false);
       }
     }
+  }
+
+  void _scrollCompanies(double direction) {
+    if (!_companyScroll.hasClients) return;
+    final target = (_companyScroll.offset + direction * 360).clamp(0.0, _companyScroll.position.maxScrollExtent);
+    _companyScroll.animateTo(target, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
   }
 
   void _showAllProducts() {
@@ -293,6 +300,7 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
     _search.dispose();
     _focus.dispose();
     _pageScroll.dispose();
+    _companyScroll.dispose();
     super.dispose();
   }
 
@@ -1062,18 +1070,32 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
                   SizedBox(height: 5),
                   Text('প্রস্তুতকারক প্রতিষ্ঠান সম্পর্কে জানুন এবং তাদের প্রকাশিত ওষুধের তালিকা দেখুন।', style: TextStyle(color: muted, fontSize: 12, height: 1.5)),
                 ])),
-                TextButton(onPressed: _showAllProducts, child: const Text('সব প্রতিষ্ঠান')),
+                Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(tooltip: 'আগের প্রতিষ্ঠান', onPressed: () => _scrollCompanies(-1),
+                    icon: const Icon(Icons.chevron_left_rounded, color: navy)),
+                  IconButton(tooltip: 'পরের প্রতিষ্ঠান', onPressed: () => _scrollCompanies(1),
+                    icon: const Icon(Icons.chevron_right_rounded, color: navy)),
+                  TextButton(onPressed: _showAllProducts, child: const Text('সব প্রতিষ্ঠান')),
+                ]),
               ]))))),
           SliverToBoxAdapter(child: SizedBox(
-            height: 143,
+            height: 153,
             child: _companies.isEmpty
               ? const Center(child: Text('কোম্পানির তথ্য যুক্ত হলে এখানে দেখা যাবে।', style: TextStyle(color: muted, fontSize: 12)))
-              : ListView.separated(
-                  padding: EdgeInsets.symmetric(horizontal: horizontal),
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _companies.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => _companyCard(_companies[i], i),
+              : Scrollbar(
+                  controller: _companyScroll,
+                  thumbVisibility: true,
+                  trackVisibility: true,
+                  thickness: 4,
+                  radius: const Radius.circular(8),
+                  child: ListView.separated(
+                    controller: _companyScroll,
+                    padding: EdgeInsets.fromLTRB(horizontal, 0, horizontal, 10),
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _companies.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 12),
+                    itemBuilder: (_, i) => _companyCard(_companies[i], i),
+                  ),
                 ),
           )),
           SliverToBoxAdapter(child: Padding(
