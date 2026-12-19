@@ -7,6 +7,7 @@ import 'medicine_master_page.dart';
 import 'user_management_page.dart';
 import 'pharmaceutical_vat_calculator.dart';
 import 'supplier_invoice_page.dart';
+import 'stock_management_page.dart';
 import 'medistock_ai_chat_page.dart';
 import 'public_medicine_website.dart';
 import 'pharmaceutical_companies_page.dart';
@@ -188,6 +189,8 @@ class _DashboardPageState extends State<DashboardPage> {
                     ? const MedicineMasterPage()
                     : selectedIndex == 9
                         ? const PharmaceuticalCompaniesPage()
+                        : selectedIndex == 2
+                        ? const StockManagementPage()
                         : selectedIndex == 3
                         ? const SupplierInvoicePage()
                         : selectedIndex == 10
