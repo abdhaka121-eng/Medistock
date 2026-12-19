@@ -53,6 +53,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       } catch (_) {}
       _mode = 'default';
       if (mounted) setState(() {});
+      if (_isAdmin) _runSearch();
     } catch (_) {}
   }
 
@@ -65,26 +66,33 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   Future<void> _runSearch() async {
     final term = _search.text.trim();
     final min = (_cfg['minCharacters'] as num?)?.toInt() ?? 1;
-    if (term.length < min) {
+    if (term.isNotEmpty && term.length < min) {
+      if (mounted) setState(() { _results = []; _error = null; _loading = false; });
+      return;
+    }
+    if (term.isEmpty && !_isAdmin) {
       if (mounted) setState(() { _results = []; _error = null; _loading = false; });
       return;
     }
     setState(() { _loading = true; _error = null; });
     try {
       dynamic q = Supabase.instance.client.from('medicine_master').select(
-        'id,brand_name,generic_name,strength,dosage_form,pack_label,units_per_pack,use_for,description,unit_mrp,pack_mrp,source_name,source_url,data_status,verified_at,pharma_companies(name)');
-      if (_mode == 'brand') {
-        q = q.ilike('brand_name', '%' + term + '%');
-      } else if (_mode == 'generic') {
-        q = q.ilike('generic_name', '%' + term + '%');
-      } else if (_mode == 'indication') {
-        q = q.ilike('use_for', '%' + term + '%');
-      } else {
-        // Default always searches Product/Brand Name and Generic Name together.
-        q = q.or('brand_name.ilike.%' + term + '%,generic_name.ilike.%' + term + '%');
+        'id,brand_name,generic_name,strength,dosage_form,pack_label,units_per_pack,use_for,description,unit_mrp,pack_mrp,source_name,source_url,registration_number,barcode,therapeutic_system,data_status,verified_at,is_active,pharma_companies(name)');
+      if (term.isNotEmpty) {
+        if (_mode == 'brand') {
+          q = q.ilike('brand_name', '%' + term + '%');
+        } else if (_mode == 'generic') {
+          q = q.ilike('generic_name', '%' + term + '%');
+        } else if (_mode == 'indication') {
+          q = q.ilike('use_for', '%' + term + '%');
+        } else {
+          // Default always searches Product/Brand Name and Generic Name together.
+          q = q.or('brand_name.ilike.%' + term + '%,generic_name.ilike.%' + term + '%');
+        }
       }
-      final n = (_cfg['suggestionLimit'] as num?)?.toInt() ?? 12;
-      final data = await q.eq('is_active', true).order('brand_name').limit(n.clamp(1, 50).toInt());
+      if (!_isAdmin) q = q.eq('is_active', true);
+      final n = term.isEmpty ? 1000 : ((_cfg['suggestionLimit'] as num?)?.toInt() ?? 12).clamp(1, 50).toInt();
+      final data = await q.order('brand_name').limit(n);
       if (!mounted) return;
       setState(() {
         _results = List<Map<String, dynamic>>.from(data);
@@ -181,6 +189,9 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       'description': TextEditingController(text: item?['description']?.toString() ?? ''),
       'source_name': TextEditingController(text: item?['source_name']?.toString() ?? ''),
       'source_url': TextEditingController(text: item?['source_url']?.toString() ?? ''),
+      'registration_number': TextEditingController(text: item?['registration_number']?.toString() ?? ''),
+      'barcode': TextEditingController(text: item?['barcode']?.toString() ?? ''),
+      'therapeutic_system': TextEditingController(text: item?['therapeutic_system']?.toString() ?? 'allopathic'),
     };
     bool verified = item?['data_status'] == 'verified';
     bool saving = false;
@@ -225,6 +236,9 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     'description': 'বিস্তারিত বিবরণ',
                     'source_name': 'তথ্যসূত্রের নাম',
                     'source_url': 'তথ্যসূত্রের URL (https://)',
+                    'registration_number': 'DGDA Registration Number',
+                    'barcode': 'Barcode',
+                    'therapeutic_system': 'Therapeutic System',
                   }[key]!;
                   final numeric = ['unit_mrp', 'pack_mrp', 'units_per_pack'].contains(key);
                   final maxLines = key == 'description' ? 3 : 1;
@@ -290,6 +304,16 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     runSpacing: gap,
                     children: [
                       for (final entry in controllers.entries) buildField(entry),
+                      SizedBox(
+                        width: constraints.maxWidth,
+                        child: SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          value: verified,
+                          onChanged: (value) => refresh(() => verified = value),
+                          title: const Text('তথ্য যাচাই সম্পন্ন — Public Website-এ প্রকাশযোগ্য'),
+                          subtitle: const Text('চালু করলে তথ্যসূত্রের নাম ও HTTPS URL দিতে হবে।'),
+                        ),
+                      ),
                       SizedBox(
                         width: constraints.maxWidth,
                         child: const Text(
@@ -388,9 +412,12 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
                     'pack_mrp': num.tryParse(controllers['pack_mrp']!.text.trim()),
                     'source_name': sourceName.isEmpty ? null : sourceName,
                     'source_url': sourceUrl.isEmpty ? null : sourceUrl,
+                    'registration_number': controllers['registration_number']!.text.trim().isEmpty ? null : controllers['registration_number']!.text.trim(),
+                    'barcode': controllers['barcode']!.text.trim().isEmpty ? null : controllers['barcode']!.text.trim(),
+                    'therapeutic_system': controllers['therapeutic_system']!.text.trim().isEmpty ? 'allopathic' : controllers['therapeutic_system']!.text.trim(),
                     'data_status': verified ? 'verified' : 'pending',
                     'verified_at': verified ? (item?['verified_at'] ?? now) : null,
-                    'is_active': true,
+                    'is_active': item == null ? true : item['is_active'] == true,
                     'updated_at': now,
                   };
                   if (item == null) {
@@ -748,6 +775,43 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
     ));
   }
 
+  Future<void> _setMedicineActive(Map<String, dynamic> item, bool active) async {
+    if (!_isAdmin) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(active ? 'ওষুধ পুনরায় সক্রিয় করবেন?' : 'ওষুধ Delete করবেন?'),
+        content: Text(active
+            ? 'এই ওষুধটি আবার All Medicines তালিকায় সক্রিয় হবে।'
+            : 'ওষুধটি সক্রিয় তালিকা ও Public Website থেকে সরানো হবে। মূল ইনভয়েস, ক্রয়মূল্য, স্টক ও পুরোনো রেকর্ড অক্ষত থাকবে।'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('বাতিল')),
+          FilledButton(
+            style: active ? null : FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(active ? 'সক্রিয় করুন' : 'Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await Supabase.instance.client.from('medicine_master').update({
+        'is_active': active,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      }).eq('id', item['id']);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(active ? 'ওষুধটি পুনরায় সক্রিয় হয়েছে।' : 'ওষুধটি তালিকা থেকে সরানো হয়েছে।'),
+      ));
+      await _runSearch();
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('পরিবর্তন করা যায়নি: ${e.toString()}')),
+      );
+    }
+  }
+
   Widget _detail(String label, dynamic value) {
     if (value == null || value.toString().trim().isEmpty) return const SizedBox.shrink();
     return Padding(padding: const EdgeInsets.only(top: 4),
@@ -762,7 +826,15 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
       child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
           Expanded(child: Text((item['brand_name'] ?? 'Unknown').toString(), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF102A43)))),
+          if (_isAdmin && item['is_active'] != true)
+            const Padding(padding: EdgeInsets.only(right: 6), child: Chip(label: Text('নিষ্ক্রিয়', style: TextStyle(fontSize: 10)), visualDensity: VisualDensity.compact)),
           if (_isAdmin) IconButton(tooltip: 'সম্পাদনা', onPressed: () => _editMedicine(item: item), icon: const Icon(Icons.edit_outlined, size: 18)),
+          if (_isAdmin) IconButton(
+            tooltip: item['is_active'] == true ? 'Delete' : 'পুনরায় সক্রিয় করুন',
+            onPressed: () => _setMedicineActive(item, item['is_active'] != true),
+            icon: Icon(item['is_active'] == true ? Icons.delete_outline_rounded : Icons.restore_rounded,
+              size: 19, color: item['is_active'] == true ? const Color(0xFFB42318) : const Color(0xFF087F8C)),
+          ),
         ]),
         _detail('Generic', item['generic_name']),
         _detail('কোম্পানি', companyName),
@@ -783,7 +855,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFFF3F6F8),
-      appBar: AppBar(title: const Text('ওষুধের Master তালিকা'), backgroundColor: const Color(0xFF102A43), foregroundColor: Colors.white,
+      appBar: AppBar(title: const Text('Medicine Management • All Medicines'), backgroundColor: const Color(0xFF102A43), foregroundColor: Colors.white,
         actions: [
           if (_isAdmin) IconButton(tooltip: 'কোম্পানি ব্যবস্থাপনা', onPressed: _manageCompanies, icon: const Icon(Icons.business_outlined)),
           if (_isAdmin) IconButton(tooltip: 'DGDA-র ফ্রি ডেটা আমদানি', onPressed: _importingDataset ? null : _importBdmeddata, icon: const Icon(Icons.cloud_download_outlined)),
@@ -812,7 +884,7 @@ class _MedicineMasterPageState extends State<MedicineMasterPage> {
         const Text('ওষুধের English নাম অথবা Generic নাম লিখলেই সাজেশন দেখাবে।', style: TextStyle(fontSize: 11, color: Color(0xFF829AB1))),
         if (_loading) const Padding(padding: EdgeInsets.all(18), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))),
         if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF627D98)))),
-        if (_results.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12, bottom: 8), child: Text('সাজেশন • ' + _results.length.toString() + 'টি', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF334E68)))),
+        if (_results.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 12, bottom: 8), child: Text((_search.text.trim().isEmpty ? 'All Medicines • ' : 'সার্চ ফলাফল • ') + _results.length.toString() + 'টি', style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF334E68)))),
         ..._results.map(_card),
       ]),
     );
