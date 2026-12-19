@@ -760,13 +760,26 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
   Widget _detailRow(String label, dynamic value, {Color background = const Color(0xFFF4F7FA)}) {
     final text = _v(value);
     if (text.isEmpty) return const SizedBox.shrink();
-    return Container(width: double.infinity, margin: const EdgeInsets.only(bottom: 9),
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(11)),
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: navy.withValues(alpha: .10)),
+        boxShadow: [BoxShadow(color: navy.withValues(alpha: .045), blurRadius: 14, offset: const Offset(0, 4))],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(label, style: const TextStyle(color: muted, fontSize: 13, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Text(text, style: const TextStyle(color: navy, fontSize: 15, fontWeight: FontWeight.w600, height: 1.5)),
+        Container(
+          width: 48, height: 4,
+          decoration: BoxDecoration(color: teal, borderRadius: BorderRadius.circular(8)),
+        ),
+        const SizedBox(height: 13),
+        Text(label, style: const TextStyle(color: teal, fontSize: 19, fontWeight: FontWeight.w900, height: 1.35)),
+        const SizedBox(height: 14),
+        Text(text, textAlign: TextAlign.start,
+          style: const TextStyle(color: navy, fontSize: 17, fontWeight: FontWeight.w500, height: 1.85, letterSpacing: .05)),
       ]),
     );
   }
@@ -933,12 +946,12 @@ class _PublicMedicineWebsiteState extends State<PublicMedicineWebsite> {
         _detailRow(detailLabel('ব্যবহার', 'Uses'), item['use_for'], background: const Color(0xFFEAF5FF)),
         _detailRow(detailLabel('বিবরণ', 'Description'), item['description'], background: const Color(0xFFF2EDFF)),
         const SizedBox(height: 12),
-        Container(padding: const EdgeInsets.all(13),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 22),
           decoration: BoxDecoration(color: const Color(0xFFFFF8E8), borderRadius: BorderRadius.circular(12)),
           child: Text(english
             ? 'This information is for general awareness only and is not a substitute for diagnosis or treatment. Consult a qualified healthcare professional before using any medicine.'
             : 'এই তথ্য সাধারণ জ্ঞাতার্থে। রোগ নির্ণয়, ওষুধ নির্বাচন বা চিকিৎসার বিকল্প নয়। ওষুধ ব্যবহারের আগে চিকিৎসক বা নিবন্ধিত ফার্মাসিস্টের পরামর্শ নিন.',
-            style: const TextStyle(color: Color(0xFF795B20), fontSize: 13, height: 1.6))),
+            style: const TextStyle(color: Color(0xFF795B20), fontSize: 15, height: 1.75))),
       ]),
     );
   }
