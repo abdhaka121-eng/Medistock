@@ -53,6 +53,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   final List<_InvoiceLine> _lines = [_InvoiceLine()];
   String? _error;
   bool _busy = false;
+  String _aiStatus = '';
+  String? _aiCurrentFile;
+  int _aiCompletedFiles = 0;
+  int _aiTotalFiles = 0;
 
   @override
   void dispose() {
@@ -136,10 +140,15 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     setState(() {
       _busy = true;
       _error = null;
+      _aiStatus = 'AI-তে বিল পাঠানোর প্রস্তুতি চলছে…';
+      _aiCurrentFile = null;
+      _aiCompletedFiles = 0;
+      _aiTotalFiles = documents.length;
     });
     final results = <Map<String, dynamic>>[];
     try {
-      for (final file in documents) {
+      for (var fileIndex = 0; fileIndex < documents.length; fileIndex++) {
+        final file = documents[fileIndex];
         final bytes = file.bytes;
         if (bytes == null || bytes.isEmpty) continue;
         if (bytes.length > 10 * 1024 * 1024) {
@@ -153,12 +162,21 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                 : extension == 'webp'
                     ? 'image/webp'
                     : 'image/jpeg';
+        if (mounted) {
+          setState(() {
+            _aiCurrentFile = file.name;
+            _aiStatus = 'Gemini 3.8 Flash Vision এখন বিলের ছবি/PDF পড়ছে এবং দৃশ্যমান তথ্য শনাক্ত করছে…';
+          });
+        }
         final response = await Supabase.instance.client.functions.invoke(
           'medistock-vision-analyze',
           body: {
             'mime_type': mimeType,
             'image_base64': base64Encode(bytes),
           },
+        ).timeout(
+          const Duration(seconds: 90),
+          onTimeout: () => throw Exception('৯০ সেকেন্ডেও AI থেকে উত্তর আসেনি। ইন্টারনেট বা AI সার্ভার ধীর হতে পারে। আবার চেষ্টা করুন।'),
         );
         final data = response.data;
         if (data is! Map || data['ai_available'] != true || data['result'] is! Map) {
@@ -168,12 +186,22 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           throw Exception(message);
         }
         results.add(Map<String, dynamic>.from(data['result'] as Map));
+        if (mounted) {
+          setState(() {
+            _aiCompletedFiles = fileIndex + 1;
+            _aiStatus = 'এই ফাইলের তথ্য শনাক্ত হয়েছে। পরের ফাইল থাকলে সেটি বিশ্লেষণ করা হবে…';
+          });
+        }
       }
 
       if (!mounted) return;
       if (results.isEmpty) throw Exception('কোনো ছবি বিশ্লেষণ করা যায়নি।');
+      setState(() {
+        _aiStatus = 'বিশ্লেষণ সম্পন্ন। এখন শনাক্ত করা তথ্য যাচাইয়ের জন্য প্রস্তুত।';
+        _aiCurrentFile = null;
+        _busy = false;
+      });
       _applyVisionResults(results);
-      setState(() => _busy = false);
 
       final prettyResult = const JsonEncoder.withIndent('  ').convert(results);
       await showDialog<void>(
@@ -199,10 +227,80 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       );
     } catch (e) {
       if (mounted) {
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _aiStatus = 'বিশ্লেষণ থেমে গেছে: ${e.toString()}';
+          _aiCurrentFile = null;
+        });
         _showUploadMessage('AI Vision বিশ্লেষণ ব্যর্থ: ${e.toString()}');
       }
     }
+  }
+
+  Widget _aiProgressPanel() {
+    if (_aiStatus.isEmpty) return const SizedBox.shrink();
+    final failed = _aiStatus.startsWith('বিশ্লেষণ থেমে গেছে:');
+    final complete = _aiStatus.startsWith('বিশ্লেষণ সম্পন্ন');
+    final statusColor = failed
+        ? const Color(0xFFB42318)
+        : complete
+            ? const Color(0xFF16803C)
+            : const Color(0xFF087F8C);
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: failed
+            ? const Color(0xFFFFF1F0)
+            : complete
+                ? const Color(0xFFECFDF3)
+                : const Color(0xFFEAF7FA),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: statusColor.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(
+              failed ? Icons.error_outline : complete ? Icons.check_circle_outline : Icons.auto_awesome,
+              color: statusColor,
+            ),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('MediStock Vision AI',
+                  style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+            ),
+            Text('Gemini 3.8 Flash',
+                style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 8),
+          Text(_aiStatus,
+              style: TextStyle(fontSize: 12, height: 1.45, color: statusColor)),
+          if (_busy && _aiTotalFiles > 0) ...[
+            const SizedBox(height: 10),
+            LinearProgressIndicator(
+              value: _aiTotalFiles == 0 ? null : _aiCompletedFiles / _aiTotalFiles,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(8),
+              backgroundColor: Colors.white,
+              color: statusColor,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'সম্পন্ন: $_aiCompletedFiles / $_aiTotalFilesটি ফাইল'
+              '${_aiCurrentFile == null ? '' : ' • $_aiCurrentFile'}',
+              style: const TextStyle(fontSize: 10, color: Color(0xFF486581)),
+            ),
+          ],
+          if (failed) ...[
+            const SizedBox(height: 8),
+            const Text('আপনার দেওয়া তথ্য মুছে ফেলা হয়নি। সমস্যা ঠিক করে আবার বিশ্লেষণ চালাতে পারবেন।',
+                style: TextStyle(fontSize: 11, color: Color(0xFF7A271A))),
+          ],
+        ],
+      ),
+    );
   }
 
   void _applyVisionResults(List<Map<String, dynamic>> results) {
@@ -355,6 +453,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             'ক্যামেরায় বিলের ছবি তুলুন অথবা ফোন/কম্পিউটার থেকে PDF বা ছবি নির্বাচন করুন।',
             style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF627D98)),
           ),
+          _aiProgressPanel(),
           const SizedBox(height: 14),
           Row(children: [
             Expanded(
