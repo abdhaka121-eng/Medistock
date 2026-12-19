@@ -97,7 +97,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png'],
+        allowedExtensions: ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
         allowMultiple: true,
         withData: true,
       );
@@ -333,7 +333,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             const SizedBox(width: 4),
             OutlinedButton.icon(
               onPressed: !_busy && _sourceFiles.any((file) =>
-                      ['jpg', 'jpeg', 'png'].contains(file.extension?.toLowerCase()))
+                      ['jpg', 'jpeg', 'png', 'webp'].contains(file.extension?.toLowerCase()))
                   ? _analyzeInvoiceImages
                   : null,
               icon: const Icon(Icons.visibility_outlined, size: 14),
