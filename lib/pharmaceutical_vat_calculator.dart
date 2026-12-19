@@ -32,10 +32,10 @@ class _PharmaceuticalVatCalculatorState
   int? _parsePaisa(String input) {
     // Parse a sequence of exact BDT amounts joined by + and -.
     // Every operand is converted to integer paisa; no double arithmetic.
-    final expression = input.replaceAll(RegExp(r'\\s+'), '');
+    final expression = input.replaceAll(RegExp(r'\s+'), '');
     if (expression.isEmpty) return null;
 
-    final tokenPattern = RegExp(r'([+-]?)([0-9][0-9,]*(?:\\.[0-9]{1,2})?)');
+    final tokenPattern = RegExp(r'([+-]?)([0-9][0-9,]*(?:\.[0-9]{1,2})?)');
     var position = 0;
     var total = 0;
     var first = true;
