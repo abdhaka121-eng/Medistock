@@ -1,4 +1,3 @@
-
 name: Build MediStock APK
 
 on:
@@ -27,7 +26,10 @@ jobs:
       - name: Generate Android files
         run: flutter create --platforms=android .
 
-      - name: Configure Android build for ML Kit
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Configure Android app and ML Kit
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -39,18 +41,12 @@ jobs:
           if gradle_file is None:
               raise SystemExit("Android app Gradle file was not generated")
 
-          lines = gradle_file.read_text().splitlines()
-          changed_sdk = False
-          for i, line in enumerate(lines):
-              trimmed = line.strip()
-              if trimmed.startswith("compileSdk =") or trimmed.startswith("compileSdkVersion ") or trimmed.startswith("compileSdk "):
-                  indent = line[:len(line) - len(line.lstrip())]
-                  key = "compileSdk =" if gradle_file.suffix == ".kts" else ("compileSdkVersion " if trimmed.startswith("compileSdkVersion ") else "compileSdk ")
-                  lines[i] = indent + key + "36"
-                  changed_sdk = True
-                  break
-          if not changed_sdk:
-              raise SystemExit("Could not find compileSdk declaration to update")
+          source = gradle_file.read_text()
+          import re
+          pattern = r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?\d+"
+          source, count = re.subn(pattern, lambda m: m.group(1) + ("compileSdk = 36" if gradle_file.suffix == ".kts" else "compileSdkVersion 36"), source, count=1)
+          if count != 1:
+              raise SystemExit("Could not safely set app compileSdk to 36")
 
           if gradle_file.suffix == ".kts":
               dependencies = [
@@ -67,92 +63,86 @@ jobs:
                   "implementation 'com.google.mlkit:text-recognition-korean:16.0.1'",
               ]
 
-          source = chr(10).join(lines)
           marker = "com.google.mlkit:text-recognition-chinese:16.0.1"
           if marker not in source:
-              dependency_open = "dependencies {"
-              if dependency_open in source:
-                  insertion = dependency_open + chr(10) + chr(10).join("    " + item for item in dependencies)
-                  source = source.replace(dependency_open, insertion, 1)
+              insertion = "dependencies {" + chr(10) + chr(10).join("    " + item for item in dependencies)
+              if "dependencies {" in source:
+                  source = source.replace("dependencies {", insertion, 1)
               else:
-                  source += chr(10) + chr(10) + dependency_open + chr(10) + chr(10).join("    " + item for item in dependencies) + chr(10) + "}" + chr(10)
+                  source += chr(10) + insertion + chr(10) + "}" + chr(10)
           if source.count(marker) != 1:
               raise SystemExit("ML Kit dependency insertion validation failed")
           gradle_file.write_text(source)
-          print(f"Configured {gradle_file}: compileSdk 36 and ML Kit dependencies without nesting dependency blocks")
+          print(f"Configured {gradle_file}: compileSdk 36 and ML Kit dependencies")
           PY
 
-      - name: Align every Android plugin compile SDK after project evaluation
+      - name: Align Android plugin compile SDK before Gradle configuration
         run: |
           python3 - <<'PY'
+          import json
+          import re
           from pathlib import Path
 
-          gradle_file = Path("android/build.gradle")
-          if not gradle_file.exists():
-              gradle_file = Path("android/build.gradle.kts")
-          if not gradle_file.exists():
-              raise SystemExit("Android root Gradle file was not generated")
+          metadata = Path(".flutter-plugins-dependencies")
+          if not metadata.exists():
+              raise SystemExit("Flutter plugin metadata is missing; run flutter pub get first")
 
-          source = gradle_file.read_text()
-          marker = "MEDISTOCK_FORCE_ANDROID_PLUGIN_COMPILE_SDK_36"
-          if marker not in source:
-              if gradle_file.suffix == ".kts":
-                  block = """
-          // MEDISTOCK_FORCE_ANDROID_PLUGIN_COMPILE_SDK_36
-          // Apply after every Android library plugin has completed its own configuration.
-          gradle.projectsEvaluated {
-              allprojects.forEach { targetProject ->
-                  val androidExtension = targetProject.extensions.findByName("android")
-                  if (androidExtension != null) {
-                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
-                          (it.name == "setCompileSdk" ||
-                           it.name == "setCompileSdkVersion" ||
-                           it.name == "compileSdkVersion") &&
-                              it.parameterCount == 1 &&
-                              (it.parameterTypes[0] == Int::class.javaPrimitiveType ||
-                               it.parameterTypes[0] == Int::class.javaObjectType)
-                      }
-                      if (compileSdkSetter == null) {
-                          throw GradleException("Cannot align Android compileSdk for " + targetProject.path)
-                      }
-                      compileSdkSetter.invoke(androidExtension, 36)
-                      println("MediStock: compileSdk 36 enforced for " + targetProject.path)
-                  }
-              }
-          }
-          """
+          data = json.loads(metadata.read_text())
+          plugins = data.get("plugins", {}).get("android", [])
+          if not plugins:
+              raise SystemExit("No Android plugin entries found in Flutter metadata")
+
+          patched = []
+          unchanged = []
+          for plugin in plugins:
+              plugin_path = Path(plugin["path"])
+              candidates = [plugin_path / "android" / "build.gradle", plugin_path / "android" / "build.gradle.kts"]
+              gradle_file = next((p for p in candidates if p.exists()), None)
+              if gradle_file is None:
+                  continue
+
+              source = gradle_file.read_text()
+              pattern = r"(?m)^(\s*)compileSdk(?:Version)?\s*(?:=\s*)?\d+"
+              replacement = lambda m: m.group(1) + ("compileSdk = 36" if gradle_file.suffix == ".kts" else "compileSdkVersion 36")
+              updated, count = re.subn(pattern, replacement, source)
+              if count:
+                  gradle_file.write_text(updated)
+                  patched.append((plugin.get("name", plugin_path.name), str(gradle_file), count))
               else:
-                  block = """
-          // MEDISTOCK_FORCE_ANDROID_PLUGIN_COMPILE_SDK_36
-          // Apply after every Android library plugin has completed its own configuration.
-          gradle.projectsEvaluated {
-              allprojects { targetProject ->
-                  def androidExtension = targetProject.extensions.findByName('android')
-                  if (androidExtension != null) {
-                      def setter = androidExtension.class.methods.find { method ->
-                          ['setCompileSdk', 'setCompileSdkVersion', 'compileSdkVersion'].contains(method.name) &&
-                          method.parameterCount == 1 &&
-                          (method.parameterTypes[0] == Integer.TYPE || method.parameterTypes[0] == Integer)
-                      }
-                      if (setter == null) {
-                          throw new GradleException("Cannot align Android compileSdk for " + targetProject.path)
-                      }
-                      setter.invoke(androidExtension, 36)
-                      println("MediStock: compileSdk 36 enforced for " + targetProject.path)
-                  }
-              }
-          }
-          """
-              gradle_file.write_text(source + block)
+                  unchanged.append(plugin.get("name", plugin_path.name))
 
-          print("Configured final Android compileSdk alignment in " + str(gradle_file))
+          for name, path, count in patched:
+              print(f"compileSdk 36: {name} ({count} declaration(s)) — {path}")
+          print(f"Android plugins inspected: {len(plugins)}; patched: {len(patched)}; no explicit compileSdk declaration: {len(unchanged)}")
+          if not patched:
+              raise SystemExit("No Android plugin compileSdk declarations were patched")
           PY
 
-      - name: Install dependencies
-        run: flutter pub get
+      - name: Verify Android compile SDK declarations
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          metadata = json.loads(Path(".flutter-plugins-dependencies").read_text())
+          failures = []
+          for plugin in metadata.get("plugins", {}).get("android", []):
+              root = Path(plugin["path"]) / "android"
+              for gradle_file in (root / "build.gradle", root / "build.gradle.kts"):
+                  if not gradle_file.exists():
+                      continue
+                  source = gradle_file.read_text()
+                  for match in re.finditer(r"(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?(\d+)", source):
+                      if int(match.group(1)) < 36:
+                          failures.append(f"{plugin.get('name')}: {gradle_file} still uses {match.group(1)}")
+          if failures:
+              raise SystemExit("\\n".join(failures))
+          print("All explicit Android plugin compileSdk declarations are 36 or higher.")
+          PY
 
       - name: Build APK
-        run: flutter build apk --release
+        run: flutter build apk --release --verbose
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
