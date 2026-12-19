@@ -93,10 +93,10 @@ jobs:
           if "Keep every Android library plugin aligned" not in source:
               if gradle_file.suffix == ".kts":
                   block = """
-          // Keep every Android library plugin aligned with the app compile SDK.
+          // Configure Android library plugins as soon as they are applied.
           subprojects {
               val targetProject = this
-              targetProject.afterEvaluate {
+              targetProject.plugins.withId("com.android.library") {
                   val androidExtension = targetProject.extensions.findByName("android")
                   if (androidExtension != null) {
                       val setter = androidExtension.javaClass.methods.firstOrNull {
@@ -129,7 +129,7 @@ jobs:
           """
           if gradle_file.suffix == ".kts" and "def androidExtension" in block:
               raise SystemExit("Groovy syntax detected in Kotlin Gradle script")
-          if gradle_file.suffix == ".kts" and "targetProject.afterEvaluate" not in block:
+          if gradle_file.suffix == ".kts" and "targetProject.plugins.withId" not in block:
               raise SystemExit("Kotlin Gradle subproject configuration missing")
           gradle_file.write_text(source + block)
 
