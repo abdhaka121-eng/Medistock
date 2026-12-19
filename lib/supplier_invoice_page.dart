@@ -481,6 +481,67 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
 
   void _refresh() => setState(() => _error = null);
 
+  Future<void> _confirmAndAddStock() async {
+    final totals = _totals;
+    if (totals == null) {
+      setState(() => _error = 'সকল পণ্যের নাম, বক্সের পরিমাণ, প্রতি বক্সের পিস, TP এবং Company Payable সঠিকভাবে দিন.');
+      return;
+    }
+    if (_supplier.text.trim().isEmpty || _invoiceNumber.text.trim().isEmpty) {
+      setState(() => _error = 'Supplier Name এবং Invoice Number পূরণ করুন.');
+      return;
+    }
+    if (_lines.isEmpty || _lines.any((line) => line.name.text.trim().isEmpty || _piecesTotal(line) == null || _lineTotal(line) == null)) {
+      setState(() => _error = 'প্রতিটি পণ্যের নাম, বক্সের পরিমাণ, প্রতি বক্সের পিস এবং Unit TP পূরণ করুন.');
+      return;
+    }
+    final totalPieces = _lines.fold<int>(0, (sum, line) => sum + _piecesTotal(line)!);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ইনভয়েস কনফার্ম করে স্টকে যোগ করবেন?'),
+        content: Text('${_lines.length}টি আইটেম\nমোট স্টক: $totalPieces পিস\nTotal TP: ${_money(totals.totalTpPaisa)}\nPharmaceutical VAT (৫%): ${_money(totals.vatPaisa)}\nCompany Payable: ${_money(totals.companyPayablePaisa)}\nMediStock Payable: ${_money(totals.medistockPayablePaisa)}\n\nকনফার্ম করলে এই ইনভয়েসের স্টক, ক্রয়মূল্য ও হিসাব একসঙ্গে সংরক্ষিত হবে.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('আরও যাচাই করব')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('কনফার্ম ও স্টকে যোগ')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final payload = _lines.map((line) => {
+        'product_name': line.name.text.trim(),
+        'box_quantity': int.parse(line.quantity.text.trim()),
+        'pieces_per_box': int.parse(line.packSize.text.trim()),
+        'unit_tp': SupplierInvoiceTotals.formatPaisa(_tryParsePaisa(line.unitTp.text)!),
+      }).toList();
+      final result = await Supabase.instance.client.rpc('confirm_supplier_invoice', params: {
+        'p_supplier_name': _supplier.text.trim(),
+        'p_invoice_number': _invoiceNumber.text.trim(),
+        'p_company_payable': SupplierInvoiceTotals.formatPaisa(totals.companyPayablePaisa),
+        'p_items': payload,
+      });
+      if (result is! Map || result['success'] != true) throw Exception('স্টক সংরক্ষণের নিশ্চিত ফল পাওয়া যায়নি.');
+      if (!mounted) return;
+      final added = result['items_added'] ?? _lines.length;
+      setState(() {
+        _supplier.clear(); _invoiceNumber.clear(); _companyPayable.clear(); _sourceFiles.clear();
+        for (final line in _lines) { line.dispose(); }
+        _lines..clear()..add(_InvoiceLine());
+        _busy = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$addedটি আইটেম সফলভাবে স্টক ব্যবস্থাপনায় যোগ হয়েছে.')));
+    } catch (e) {
+      if (mounted) {
+        final message = e.toString();
+        setState(() {
+          _busy = false;
+          _error = message.contains('DUPLICATE_INVOICE') ? 'এই Supplier-এর এই Invoice Number আগেই স্টকে যোগ করা হয়েছে.' : 'স্টকে যোগ করা যায়নি: $message';
+        });
+      }
+    }
+  }
   Future<void> _exportPdf({bool share = false}) async {
     final totals = _totals;
     if (totals == null) {
@@ -851,6 +912,12 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           ),
           const SizedBox(height: 16),
           Wrap(spacing: 10, runSpacing: 10, children: [
+            FilledButton.icon(
+              onPressed: _busy ? null : _confirmAndAddStock,
+              icon: const Icon(Icons.inventory_2_rounded),
+              label: const Text('কনফার্ম ও স্টকে যোগ করুন'),
+              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF087F8C), foregroundColor: Colors.white),
+            ),
             FilledButton.icon(
               onPressed: _busy ? null : _exportPdf,
               icon: const Icon(Icons.picture_as_pdf),
