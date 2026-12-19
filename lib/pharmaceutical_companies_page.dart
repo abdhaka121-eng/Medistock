@@ -198,10 +198,16 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
       backgroundColor: const Color(0xFFF3F6F8),
       appBar: AppBar(
         title: const Text('ফার্মাসিটিক্যাল কোম্পানি'),
+        bottom: const TabBar(isScrollable: true, tabs: [
+          Tab(icon: Icon(Icons.visibility_rounded), text: 'দেখানো / না দেখানো'),
+          Tab(icon: Icon(Icons.business_rounded), text: 'সকল কোম্পানির নাম'),
+        ]),
         backgroundColor: const Color(0xFF102A43),
         foregroundColor: Colors.white,
         actions: [
@@ -243,7 +249,8 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
           final hidden = filtered.where((company) => company['is_public'] != true).toList();
           final wide = MediaQuery.sizeOf(context).width >= 900;
 
-          return Column(children: [
+          return TabBarView(children: [
+            Column(children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
               child: TextField(
@@ -307,9 +314,56 @@ class _PharmaceuticalCompaniesPageState extends State<PharmaceuticalCompaniesPag
                     ],
                   ),
             ),
+            ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+              child: Row(children: [
+                const Icon(Icons.business_rounded, color: Color(0xFF087F8C)),
+                const SizedBox(width: 8),
+                Text('সকল ফার্মাসিটিক্যাল কোম্পানি (${filtered.length})',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16,
+                    color: Color(0xFF243B53))),
+              ]),
+            ),
+            Expanded(
+              child: filtered.isEmpty
+                ? const Center(child: Text('কোনো প্রতিষ্ঠান পাওয়া যায়নি।'))
+                : GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(14, 2, 14, 16),
+                    itemCount: filtered.length,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: MediaQuery.sizeOf(context).width >= 1100
+                        ? 4 : MediaQuery.sizeOf(context).width >= 650 ? 3 : 2,
+                      crossAxisSpacing: 10, mainAxisSpacing: 10,
+                      childAspectRatio: MediaQuery.sizeOf(context).width >= 650 ? 3.4 : 2.8,
+                    ),
+                    itemBuilder: (context, index) {
+                      final company = filtered[index];
+                      final isPublic = company['is_public'] == true;
+                      return Container(
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white, borderRadius: BorderRadius.circular(11),
+                          border: Border.all(color: const Color(0xFFDCE5EC)),
+                        ),
+                        child: Row(children: [
+                          Expanded(child: Text(company['name']?.toString() ?? '',
+                            maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600,
+                              color: Color(0xFF243B53)))),
+                          const SizedBox(width: 6),
+                          Icon(isPublic ? Icons.visibility_rounded : Icons.visibility_off_rounded,
+                            size: 16, color: isPublic ? const Color(0xFF087F8C) : const Color(0xFFB45309)),
+                        ]),
+                      );
+                    },
+                  ),
+            ),
           ]);
         },
       ),
+    ),
     );
   }
 }
