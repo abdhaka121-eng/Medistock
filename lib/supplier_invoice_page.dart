@@ -23,6 +23,23 @@ class SupplierInvoicePage extends StatefulWidget {
   State<SupplierInvoicePage> createState() => _SupplierInvoicePageState();
 }
 
+class _UploadFeature extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _UploadFeature({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, color: const Color(0xFFB8F3E3), size: 21),
+      const SizedBox(height: 5),
+      Text(label, textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w700)),
+    ],
+  );
+}
+
 class _InvoiceLine {
   _InvoiceLine()
       : name = TextEditingController(),
@@ -423,19 +440,39 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFF7FBFC),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFB8D9DC), width: 1.2),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF102A43), Color(0xFF075B68), Color(0xFF087F8C)],
+        ),
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(color: const Color(0xFF087F8C).withValues(alpha: 0.20),
+            blurRadius: 24, offset: const Offset(0, 10)),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(children: [
-            const Icon(Icons.document_scanner_outlined, color: Color(0xFF087F8C)),
-            const SizedBox(width: 9),
-            const Expanded(child: Text('বিলের ছবি / PDF আপলোড',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800,
-                    color: Color(0xFF102A43)))),
+            Container(
+              width: 44, height: 44,
+              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(14)),
+              child: const Icon(Icons.document_scanner_rounded, color: Colors.white, size: 25),
+            ),
+            const SizedBox(width: 10),
+            const Expanded(child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('AI INVOICE ANALYSIS CENTER',
+                  style: TextStyle(color: Color(0xFF9DE7E6), fontSize: 9,
+                    letterSpacing: 1.1, fontWeight: FontWeight.w800)),
+                SizedBox(height: 4),
+                Text('বিল বিশ্লেষণ কেন্দ্র',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Colors.white)),
+              ],
+            )),
             const SizedBox(width: 4),
             OutlinedButton.icon(
               onPressed: !_busy && _sourceFiles.any((file) =>
@@ -457,7 +494,19 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           const SizedBox(height: 6),
           const Text(
             'ক্যামেরায় বিলের ছবি তুলুন অথবা ফোন/কম্পিউটার থেকে PDF বা ছবি নির্বাচন করুন।',
-            style: TextStyle(fontSize: 12, height: 1.45, color: Color(0xFF627D98)),
+            style: TextStyle(fontSize: 12, height: 1.5, color: Color(0xFFE2F4F5)),
+          ),
+          const SizedBox(height: 13),
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 7),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.075),
+              borderRadius: BorderRadius.circular(15),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.13))),
+            child: const Row(children: [
+              Expanded(child: _UploadFeature(icon: Icons.text_snippet_rounded, label: 'লেখা শনাক্ত')),
+              Expanded(child: _UploadFeature(icon: Icons.inventory_2_rounded, label: 'পণ্য ও পরিমাণ')),
+              Expanded(child: _UploadFeature(icon: Icons.fact_check_rounded, label: 'তথ্য যাচাই')),
+            ]),
           ),
           _aiProgressPanel(),
           const SizedBox(height: 14),
@@ -468,8 +517,10 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                 icon: const Icon(Icons.camera_alt_rounded),
                 label: const Text('ক্যামেরা'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF087F8C),
+                  foregroundColor: const Color(0xFF073B4C),
+                  backgroundColor: const Color(0xFFB8F3E3),
                   padding: const EdgeInsets.symmetric(vertical: 13),
+                  textStyle: const TextStyle(fontWeight: FontWeight.w800),
                 ),
               ),
             ),
@@ -480,6 +531,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                 icon: const Icon(Icons.folder_open_rounded),
                 label: const Text('ছবি / PDF'),
                 style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.55)),
                   padding: const EdgeInsets.symmetric(vertical: 13),
                 ),
               ),
@@ -488,7 +541,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           if (_sourceFiles.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text('নির্বাচিত ফাইল • ${_sourceFiles.length}টি',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Color(0xFF102A43))),
             const SizedBox(height: 8),
             for (var i = 0; i < _sourceFiles.length; i++)
               Container(
@@ -533,7 +586,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           const SizedBox(height: 5),
           const Text(
             'পরিষ্কার, সোজা ও সম্পূর্ণ বিলের ছবি দিন। একাধিক পৃষ্ঠা আলাদা ফাইল হিসেবে যোগ করুন।',
-            style: TextStyle(fontSize: 10, color: Color(0xFF829AB1)),
+            style: TextStyle(fontSize: 10, color: Color(0xFFD0E7EA)),
           ),
         ],
       ),
