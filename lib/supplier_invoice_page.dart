@@ -76,6 +76,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   final _invoiceNumber = TextEditingController();
   final _companyPayable = TextEditingController();
   final _screenshot = ScreenshotController();
+  final GlobalKey _productReviewKey = GlobalKey();
   final ImagePicker _imagePicker = ImagePicker();
   final List<PlatformFile> _sourceFiles = [];
   final List<_InvoiceLine> _lines = [_InvoiceLine()];
@@ -455,6 +456,14 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           ],
         ),
       );
+      if (mounted && _productReviewKey.currentContext != null) {
+        await Scrollable.ensureVisible(
+          _productReviewKey.currentContext!,
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeInOut,
+          alignment: 0.08,
+        );
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -1324,7 +1333,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           const SizedBox(height: 10),
           _field(_invoiceNumber, 'Invoice Number'),
           const SizedBox(height: 18),
-          const Text('পণ্যের বিবরণ', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+          Text('পণ্যের বিবরণ', key: _productReviewKey, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
           const SizedBox(height: 10),
           LayoutBuilder(
             builder: (context, constraints) {
