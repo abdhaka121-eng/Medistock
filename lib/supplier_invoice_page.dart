@@ -362,7 +362,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         if (mounted) {
           setState(() {
             _aiCurrentFile = file.name;
-            _aiStatus = 'Gemini 3.8 Flash Vision এখন বিলের ছবি/PDF পড়ছে এবং দৃশ্যমান তথ্য শনাক্ত করছে…';
+            _aiStatus = 'OpenAI GPT Vision এখন বিলের ছবি/PDF পড়ছে এবং দৃশ্যমান তথ্য শনাক্ত করছে…';
             _aiWaitingForResponse = true;
           });
         }
@@ -505,9 +505,16 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
   }
 
   void _applyVisionResults(List<Map<String, dynamic>> results) {
-    // AI verifies only. It never replaces manually entered invoice values.
+    // Fill only empty fields from the visual analysis. Never overwrite values
+    // already entered by the admin; mismatches remain highlighted for review.
     final detectedItems = <Map<String, dynamic>>[];
+    String? supplierName;
+    String? invoiceNumber;
+    String? companyPayable;
     for (final result in results) {
+      supplierName ??= result['supplier_name']?.toString();
+      invoiceNumber ??= result['invoice_number']?.toString();
+      companyPayable ??= result['company_payable_bdt']?.toString();
       final items = result['items'];
       if (items is List) {
         for (final item in items) {
@@ -515,9 +522,25 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         }
       }
     }
-    final mismatches = <String>{};
+
     String norm(Object? value) => (value ?? '').toString()
-        .trim().toLowerCase().replaceAll(RegExp(r'[,\s]+'), '');
+        .trim().toLowerCase().replaceAll(RegExp(r'[,\\s]+'), '');
+    void fillIfEmpty(TextEditingController controller, Object? value) {
+      final detected = (value ?? '').toString().trim();
+      if (controller.text.trim().isEmpty && detected.isNotEmpty) {
+        controller.text = detected;
+      }
+    }
+
+    if (_supplier.text.trim().isEmpty) fillIfEmpty(_supplier, supplierName);
+    if (_invoiceNumber.text.trim().isEmpty) fillIfEmpty(_invoiceNumber, invoiceNumber);
+    if (_companyPayable.text.trim().isEmpty) fillIfEmpty(_companyPayable, companyPayable);
+
+    while (_lines.length < detectedItems.length) {
+      _lines.add(_InvoiceLine());
+    }
+
+    final mismatches = <String>{};
     void compare(int index, String key, TextEditingController controller, Object? aiValue) {
       final manualText = controller.text.trim();
       final detectedText = (aiValue ?? '').toString().trim();
@@ -532,19 +555,27 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       }
       if (!same) mismatches.add('$index-$key');
     }
-    for (var i = 0; i < _lines.length; i++) {
-      if (i >= detectedItems.length) {
-        mismatches.add('$i-ai_item_missing');
-        continue;
-      }
+
+    for (var i = 0; i < detectedItems.length; i++) {
       final item = detectedItems[i];
-      compare(i, 'product_name', _lines[i].name, item['item_name'] ?? item['brand_name']);
-      compare(i, 'generic_name', _lines[i].genericName, item['generic_name']);
-      compare(i, 'strength', _lines[i].strength, item['strength']);
-      compare(i, 'dosage_form', _lines[i].dosageForm, item['dosage_form']);
-      compare(i, 'box_quantity', _lines[i].quantity, item['box_quantity']);
-      compare(i, 'pieces_per_box', _lines[i].packSize, item['pieces_per_box']);
-      compare(i, 'unit_tp', _lines[i].unitTp, item['unit_tp_bdt']);
+      final line = _lines[i];
+      final detectedName = item['item_name'] ?? item['brand_name'];
+      fillIfEmpty(line.name, detectedName);
+      fillIfEmpty(line.genericName, item['generic_name']);
+      fillIfEmpty(line.strength, item['strength']);
+      fillIfEmpty(line.dosageForm, item['dosage_form']);
+      fillIfEmpty(line.quantity, item['box_quantity']);
+      fillIfEmpty(line.packSize, item['pieces_per_box']);
+      fillIfEmpty(line.unitTp, item['unit_tp_bdt']);
+
+      compare(i, 'product_name', line.name, detectedName);
+      compare(i, 'generic_name', line.genericName, item['generic_name']);
+      compare(i, 'strength', line.strength, item['strength']);
+      compare(i, 'dosage_form', line.dosageForm, item['dosage_form']);
+      compare(i, 'box_quantity', line.quantity, item['box_quantity']);
+      compare(i, 'pieces_per_box', line.packSize, item['pieces_per_box']);
+      compare(i, 'unit_tp', line.unitTp, item['unit_tp_bdt']);
+
       final uncertain = (item['uncertain_fields'] is List)
           ? (item['uncertain_fields'] as List).map((v) => v.toString().toLowerCase()).toSet()
           : <String>{};
@@ -563,18 +594,20 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         if (uncertain.contains(entry.key)) mismatches.add('$i-${entry.value}');
       }
       final aiTotal = norm(item['line_total_bdt']);
-      final localTotal = _lineTotal(_lines[i]) == null
+      final localTotal = _lineTotal(line) == null
           ? ''
-          : norm(SupplierInvoiceTotals.formatPaisa(_lineTotal(_lines[i])!));
+          : norm(SupplierInvoiceTotals.formatPaisa(_lineTotal(line)!));
       if (aiTotal.isNotEmpty && localTotal.isNotEmpty && aiTotal != localTotal) {
         mismatches.add('$i-line_total');
       }
     }
+
     setState(() {
       _aiMismatchFields..clear()..addAll(mismatches);
       _aiStatus = mismatches.isEmpty
-          ? 'AI যাচাই সম্পন্ন। হাতে দেওয়া তথ্য পরিবর্তন করা হয়নি; দৃশ্যমান কোনো অমিল পাওয়া যায়নি।'
-          : 'AI যাচাই সম্পন্ন। ${mismatches.length}টি ঘরে অমিল/পর্যালোচনার প্রয়োজন চিহ্নিত হয়েছে। হাতে দেওয়া তথ্য অপরিবর্তিত আছে।';
+          ? 'OpenAI Vision বিশ্লেষণ সম্পন্ন। শনাক্ত তথ্য খালি ঘরে বসানো হয়েছে; হাতে দেওয়া তথ্য অপরিবর্তিত আছে।'
+          : 'OpenAI Vision বিশ্লেষণ সম্পন্ন। ${mismatches.length}টি ঘরে অমিল/পর্যালোচনার প্রয়োজন চিহ্নিত হয়েছে। হাতে দেওয়া তথ্য অপরিবর্তিত আছে।';
+      _error = null;
     });
   }
 
