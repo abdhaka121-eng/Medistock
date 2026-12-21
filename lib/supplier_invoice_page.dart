@@ -524,7 +524,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     }
 
     String norm(Object? value) => (value ?? '').toString()
-        .trim().toLowerCase().replaceAll(RegExp(r'[,\\s]+'), '');
+        .trim().toLowerCase().replaceAll(RegExp(r'[,\s]+'), '');
     void fillIfEmpty(TextEditingController controller, Object? value) {
       final detected = (value ?? '').toString().trim();
       if (controller.text.trim().isEmpty && detected.isNotEmpty) {
