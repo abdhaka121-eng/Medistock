@@ -435,16 +435,50 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       _applyVisionResults(results);
 
       final rawText = recognizedDocuments.join('\n\n');
+      final invoiceLines = rawText.split(RegExp(r'\r?\n'));
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('On-device OCR ফলাফল'),
+          title: const Text('ইনভয়েস অনুযায়ী OCR তথ্য'),
           content: SizedBox(
-            width: 620,
-            child: SingleChildScrollView(
-              child: SelectableText(
-                rawText,
-                style: const TextStyle(fontSize: 12, height: 1.5),
+            width: 900,
+            height: MediaQuery.of(dialogContext).size.height * 0.68,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                border: Border.all(color: const Color(0xFFCBD5E1)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: ListView.separated(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
+                itemCount: invoiceLines.length,
+                separatorBuilder: (_, __) => const Divider(
+                  height: 1,
+                  thickness: 0.6,
+                  color: Color(0xFFE2E8F0),
+                ),
+                itemBuilder: (context, index) {
+                  final line = invoiceLines[index];
+                  final isDocumentTitle = line.startsWith('=====') ||
+                      line.startsWith('--- PAGE');
+                  return Container(
+                    width: double.infinity,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: line.trim().isEmpty ? 5 : 9,
+                    ),
+                    color: isDocumentTitle ? const Color(0xFFE8F1F8) : Colors.transparent,
+                    child: SelectableText(
+                      line.isEmpty ? ' ' : line,
+                      style: TextStyle(
+                        fontSize: isDocumentTitle ? 14 : 15,
+                        height: 1.45,
+                        fontWeight: isDocumentTitle ? FontWeight.w700 : FontWeight.w400,
+                        color: const Color(0xFF172B4D),
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
