@@ -8,7 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
-import 'package:pdfx/pdfx.dart';
+import 'package:pdfx/pdfx.dart' as pdfx;
 import 'package:screenshot/screenshot.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -368,19 +368,21 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
 
         final pageTexts = <String>[];
         if (file.extension?.toLowerCase() == 'pdf') {
-          PdfDocument? document;
+          pdfx.PdfDocument? document;
           try {
-            document = await PdfDocument.openData(bytes);
+            document = await pdfx.PdfDocument.openData(bytes);
             for (var pageNumber = 1; pageNumber <= document.pagesCount; pageNumber++) {
               if (!mounted) return;
               final pdfPage = await document.getPage(pageNumber);
               try {
                 const maxDimension = 1800.0;
-                final scale = maxDimension / math.max(pdfPage.width, pdfPage.height);
+                final pageWidth = (pdfPage.width as num).toDouble();
+                final pageHeight = (pdfPage.height as num).toDouble();
+                final scale = maxDimension / math.max<double>(pageWidth, pageHeight);
                 final rendered = await pdfPage.render(
-                  width: math.max(1, (pdfPage.width * scale).round()).toDouble(),
-                  height: math.max(1, (pdfPage.height * scale).round()).toDouble(),
-                  format: PdfPageImageFormat.png,
+                  width: math.max<double>(1, pageWidth * scale),
+                  height: math.max<double>(1, pageHeight * scale),
+                  format: pdfx.PdfPageImageFormat.png,
                 );
                 final pageBytes = rendered?.bytes;
                 if (pageBytes == null || pageBytes.isEmpty) {
