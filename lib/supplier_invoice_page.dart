@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
@@ -7,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:pdfx/pdfx.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -336,84 +338,109 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     setState(() {
       _busy = true;
       _error = null;
-      _aiStatus = 'AI-তে বিল পাঠানোর প্রস্তুতি চলছে…';
+      _aiStatus = 'ডিভাইসের OCR ইঞ্জিন প্রস্তুত হচ্ছে…';
       _aiCurrentFile = null;
       _aiCompletedFiles = 0;
       _aiTotalFiles = documents.length;
       _aiWaitingForResponse = false;
     });
+
     final results = <Map<String, dynamic>>[];
+    final recognizedDocuments = <String>[];
     try {
       for (var fileIndex = 0; fileIndex < documents.length; fileIndex++) {
         final file = documents[fileIndex];
         final bytes = file.bytes;
         if (bytes == null || bytes.isEmpty) continue;
-        if (bytes.length > 10 * 1024 * 1024) {
-          throw Exception('${file.name}: ফাইলটি ১০ MB-এর বেশি। ছোট PDF/ছবি দিন।');
+        if (bytes.length > 20 * 1024 * 1024) {
+          throw Exception('${file.name}: ফাইলটি ২০ MB-এর বেশি। ছোট PDF/ছবি দিন।');
         }
-        final extension = file.extension?.toLowerCase();
-        final mimeType = extension == 'pdf'
-            ? 'application/pdf'
-            : extension == 'png'
-                ? 'image/png'
-                : extension == 'webp'
-                    ? 'image/webp'
-                    : 'image/jpeg';
+
         if (mounted) {
           setState(() {
             _aiCurrentFile = file.name;
-            _aiStatus = 'OpenAI GPT Vision এখন বিলের ছবি/PDF পড়ছে এবং দৃশ্যমান তথ্য শনাক্ত করছে…';
+            _aiStatus = file.extension?.toLowerCase() == 'pdf'
+                ? 'এই PDF-এর প্রতিটি পৃষ্ঠা ডিভাইসেই render করে OCR করা হচ্ছে…'
+                : 'এই ছবির লেখা ডিভাইসেই OCR করা হচ্ছে…';
             _aiWaitingForResponse = true;
           });
         }
-        final response = await Supabase.instance.client.functions.invoke(
-          'medistock-vision-analyze',
-          body: {
-            'mime_type': mimeType,
-            'file_name': file.name,
-            'image_base64': base64Encode(bytes),
-          },
-        ).timeout(
-          const Duration(seconds: 125),
-          onTimeout: () => throw Exception('৯০ সেকেন্ডেও AI থেকে উত্তর আসেনি। ইন্টারনেট বা AI সার্ভার ধীর হতে পারে। আবার চেষ্টা করুন।'),
-        );
-        final data = response.data;
-        if (data is! Map || data['ai_available'] != true || data['result'] is! Map) {
-          final message = data is Map
-              ? (data['error']?.toString() ?? 'AI বিশ্লেষণ সম্পন্ন হয়নি।')
-              : 'AI থেকে সঠিক ফল পাওয়া যায়নি।';
-          throw Exception(message);
+
+        final pageTexts = <String>[];
+        if (file.extension?.toLowerCase() == 'pdf') {
+          PdfDocument? document;
+          try {
+            document = await PdfDocument.openData(bytes);
+            for (var pageNumber = 1; pageNumber <= document.pagesCount; pageNumber++) {
+              if (!mounted) return;
+              final pdfPage = await document.getPage(pageNumber);
+              try {
+                const maxDimension = 1800.0;
+                final scale = maxDimension / math.max(pdfPage.width, pdfPage.height);
+                final rendered = await pdfPage.render(
+                  width: math.max(1, (pdfPage.width * scale).round()),
+                  height: math.max(1, (pdfPage.height * scale).round()),
+                  format: PdfPageImageFormat.png,
+                );
+                final pageBytes = rendered?.bytes;
+                if (pageBytes == null || pageBytes.isEmpty) {
+                  throw Exception('${file.name}: PDF-এর ${pageNumber} নম্বর পৃষ্ঠা render করা যায়নি।');
+                }
+                final pageText = await readInvoiceTextFromBytes(pageBytes);
+                pageTexts.add('--- PAGE $pageNumber ---\n$pageText');
+              } finally {
+                await pdfPage.close();
+              }
+              if (mounted) {
+                setState(() {
+                  _aiStatus = '${file.name}: PDF পৃষ্ঠা $pageNumber / ${document!.pagesCount} OCR সম্পন্ন…';
+                });
+              }
+            }
+          } finally {
+            await document?.close();
+          }
+        } else {
+          final text = await readInvoiceTextFromBytes(bytes);
+          pageTexts.add(text);
         }
-        results.add(Map<String, dynamic>.from(data['result'] as Map));
-        if (mounted) setState(() => _aiWaitingForResponse = false);
+
+        final fullText = pageTexts.join('\n\n').trim();
+        if (fullText.isEmpty) {
+          throw Exception('${file.name}: OCR কোনো লেখা শনাক্ত করতে পারেনি। পরিষ্কার ও সোজা ছবি দিয়ে আবার চেষ্টা করুন।');
+        }
+        recognizedDocuments.add('===== ${file.name} =====\n$fullText');
+        results.add(_buildOcrInvoiceResult(fullText, file.name));
+
         if (mounted) {
           setState(() {
+            _aiWaitingForResponse = false;
             _aiCompletedFiles = fileIndex + 1;
-            _aiStatus = 'এই ফাইলের তথ্য শনাক্ত হয়েছে। পরের ফাইল থাকলে সেটি বিশ্লেষণ করা হবে…';
+            _aiStatus = '${file.name}: OCR সম্পন্ন। পরের ফাইল থাকলে সেটি পড়া হচ্ছে…';
           });
         }
       }
 
       if (!mounted) return;
-      if (results.isEmpty) throw Exception('কোনো ছবি বিশ্লেষণ করা যায়নি।');
+      if (results.isEmpty) throw Exception('কোনো ফাইল থেকে OCR লেখা পাওয়া যায়নি.');
       setState(() {
-        _aiStatus = 'বিশ্লেষণ সম্পন্ন। এখন শনাক্ত করা তথ্য যাচাইয়ের জন্য প্রস্তুত।';
+        _aiStatus = 'OCR সম্পন্ন। শনাক্ত তথ্য যাচাইয়ের জন্য প্রস্তুত।';
         _aiCurrentFile = null;
         _aiWaitingForResponse = false;
         _busy = false;
       });
       _applyVisionResults(results);
 
-      final prettyResult = const JsonEncoder.withIndent('  ').convert(results);
+      final rawText = recognizedDocuments.join('\n\n');
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('AI Vision / Lens বিশ্লেষণ'),
+          title: const Text('On-device OCR ফলাফল'),
           content: SizedBox(
-            width: 560,
+            width: 620,
             child: SingleChildScrollView(
               child: SelectableText(
-                prettyResult,
+                rawText,
                 style: const TextStyle(fontSize: 12, height: 1.5),
               ),
             ),
@@ -430,13 +457,83 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _aiStatus = 'বিশ্লেষণ থেমে গেছে: ${e.toString()}';
+          _aiStatus = 'OCR বিশ্লেষণ থেমে গেছে: ${e.toString()}';
           _aiCurrentFile = null;
           _aiWaitingForResponse = false;
         });
-        _showUploadMessage('AI Vision বিশ্লেষণ ব্যর্থ: ${e.toString()}');
+        _showUploadMessage('OCR বিশ্লেষণ ব্যর্থ: ${e.toString()}');
       }
     }
+  }
+
+  Map<String, dynamic> _buildOcrInvoiceResult(String text, String fileName) {
+    String? capture(RegExp pattern) => pattern.firstMatch(text)?.group(1)?.trim();
+
+    final supplier = capture(RegExp(
+      r'(?:supplier|vendor|company name|party name)\\s*[:\\-]\\s*([^\\r\\n]+)',
+      caseSensitive: false,
+    ));
+    final invoiceNumber = capture(RegExp(
+      r'(?:invoice|inv)\\s*(?:no\\.?|number|#)\\s*[:#\\-]?\\s*([A-Z0-9\\-/]+)',
+      caseSensitive: false,
+    ));
+    final payable = capture(RegExp(
+      r'(?:company\\s*payable|net\\s*payable|amount\\s*payable|grand\\s*total|invoice\\s*total)\\s*[:\\-]?\\s*(?:bdt|tk\\.?|৳)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)',
+      caseSensitive: false,
+    ));
+
+    final items = <Map<String, dynamic>>[];
+    for (final rawLine in text.split(RegExp(r'[\\r\\n]+'))) {
+      final line = rawLine.trim();
+      if (line.isEmpty ||
+          RegExp(r'total|subtotal|payable|discount|vat|tax|invoice|amount|page',
+                  caseSensitive: false).hasMatch(line)) {
+        continue;
+      }
+
+      // Treat the final three numeric columns as quantity, TP/box and line
+      // amount only when exact paisa arithmetic confirms qty × TP = amount.
+      final match = RegExp(
+        r'^(.+?)\\s+([0-9,]+)\\s+([0-9,]+(?:\\.[0-9]{1,2})?)\\s+([0-9,]+(?:\\.[0-9]{1,2})?)$',
+      ).firstMatch(line);
+      if (match == null) continue;
+      final itemName = match.group(1)!.trim();
+      final quantityText = match.group(2)!.replaceAll(',', '');
+      final quantity = int.tryParse(quantityText);
+      final tpText = match.group(3)!.replaceAll(',', '');
+      final totalText = match.group(4)!.replaceAll(',', '');
+      final tpPaisa = _tryParsePaisa(tpText);
+      final totalPaisa = _tryParsePaisa(totalText);
+      if (itemName.isEmpty || quantity == null || quantity <= 0 ||
+          tpPaisa == null || totalPaisa == null) continue;
+      if ((quantity * tpPaisa - totalPaisa).abs() > 1) continue;
+
+      items.add({
+        'item_name': itemName,
+        'brand_name': itemName,
+        'generic_name': null,
+        'strength': null,
+        'dosage_form': null,
+        'box_quantity': quantity.toString(),
+        'pieces_per_box': null,
+        'unit_tp_bdt': tpText,
+        'line_total_bdt': totalText,
+        'confidence': 0.55,
+        'uncertain_fields': ['generic_name', 'strength', 'dosage_form', 'pieces_per_box'],
+      });
+    }
+
+    return {
+      'supplier_name': supplier,
+      'invoice_number': invoiceNumber,
+      'company_payable_bdt': payable?.replaceAll(',', ''),
+      'items': items,
+      'visual_description': 'On-device OCR text extraction from $fileName',
+      'overall_confidence': items.isEmpty ? 0.25 : 0.55,
+      'review_notes_bn': items.isEmpty
+          ? 'OCR লেখা পাওয়া গেছে, তবে পণ্যের সারির সংখ্যা-কলাম নির্ভরযোগ্যভাবে মেলেনি। নিচের OCR লেখা দেখে হাতে তথ্য পূরণ করুন।'
+          : 'OCR থেকে শনাক্ত তথ্য প্রাথমিকভাবে বসানো হয়েছে। Generic Name, Strength, Dosage Form এবং Pieces per Box অনুমান করা হয়নি; সব তথ্য যাচাই করুন।',
+    };
   }
 
   Widget _aiProgressPanel() {
@@ -473,7 +570,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               child: Text('MediStock Vision AI',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
             ),
-            Text('OpenAI GPT Vision',
+            Text('On-device OCR',
                 style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: 8),
@@ -606,8 +703,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     setState(() {
       _aiMismatchFields..clear()..addAll(mismatches);
       _aiStatus = mismatches.isEmpty
-          ? 'OpenAI Vision বিশ্লেষণ সম্পন্ন। শনাক্ত তথ্য খালি ঘরে বসানো হয়েছে; হাতে দেওয়া তথ্য অপরিবর্তিত আছে।'
-          : 'OpenAI Vision বিশ্লেষণ সম্পন্ন। ${mismatches.length}টি ঘরে অমিল/পর্যালোচনার প্রয়োজন চিহ্নিত হয়েছে। হাতে দেওয়া তথ্য অপরিবর্তিত আছে।';
+          ? 'On-device OCR বিশ্লেষণ সম্পন্ন। শনাক্ত তথ্য খালি ঘরে বসানো হয়েছে; হাতে দেওয়া তথ্য অপরিবর্তিত আছে।'
+          : 'On-device OCR বিশ্লেষণ সম্পন্ন। ${mismatches.length}টি ঘরে অমিল/পর্যালোচনার প্রয়োজন চিহ্নিত হয়েছে। হাতে দেওয়া তথ্য অপরিবর্তিত আছে।';
       _error = null;
     });
   }
