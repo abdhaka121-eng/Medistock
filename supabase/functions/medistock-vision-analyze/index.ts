@@ -12,6 +12,50 @@ const reply = (body: unknown, status = 200) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+const invoicePrompt = `You are MediStock's high-accuracy visual supplier-invoice analyst. Read the attached supplier invoice directly from its visual content. Do not use external OCR assumptions. For PDF, inspect every page and every table row. Zoom/read small printed text carefully.
+
+Return ONLY one valid JSON object with exactly this structure:
+{
+  "supplier_name": string|null,
+  "invoice_number": string|null,
+  "company_payable_bdt": string|null,
+  "items": [
+    {
+      "item_name": string|null,
+      "brand_name": string|null,
+      "generic_name": string|null,
+      "strength": string|null,
+      "dosage_form": string|null,
+      "box_quantity": string|null,
+      "pieces_per_box": string|null,
+      "unit_tp_bdt": string|null,
+      "line_total_bdt": string|null,
+      "confidence": number,
+      "uncertain_fields": string[]
+    }
+  ],
+  "visual_description": string,
+  "overall_confidence": number,
+  "review_notes_bn": string
+}
+
+Critical extraction rules:
+- Preserve the exact printed item sequence and serial order. Never sort, merge, omit, or duplicate rows.
+- Read all pages; include every medicine/product row, including rows continued on another page.
+- Keep brand/product name and Generic Name in English exactly as printed. The field label/value for generic_name must remain English.
+- Distinguish box/carton quantity from pieces per box. Only fill pieces_per_box when explicitly printed on the invoice or clearly shown in an accompanying pack-size note. Never infer it from common market pack sizes.
+- box_quantity is the number of boxes/packs on the supplier invoice. unit_tp_bdt is the printed TP per box/pack, not per piece, unless the invoice explicitly labels it otherwise.
+- line_total_bdt is the printed line amount. Do not calculate or silently substitute it.
+- Amounts must be decimal strings without currency symbols or thousands separators. Preserve up to 2 decimal places as printed.
+- Do not guess any missing or blurred value. Use null and list the field name in uncertain_fields.
+- If a row is partially obscured, still return the readable fields and flag only the uncertain fields.
+- Do not mistake subtotal, discount, VAT, tax, previous balance, or grand total rows for products.
+- company_payable_bdt must be the final supplier invoice payable amount as printed, not Total TP, subtotal, or a calculated value.
+- If no invoice is present, return items: [] and explain why in review_notes_bn.
+- confidence and overall_confidence are numbers from 0 to 1.
+- This is invoice transcription only, not medical advice. Never recommend medicine or dosage.
+- Never invent supplier, invoice, medicine, strength, form, quantity, pack size, price, or totals.`;
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return reply({ error: "Method not allowed" }, 405);
@@ -19,9 +63,17 @@ Deno.serve(async (req: Request) => {
   const url = Deno.env.get("SUPABASE_URL");
   const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const geminiKey = Deno.env.get("GEMINI_API_KEY");
-  if (!url || !anonKey || !serviceKey) return reply({ error: "Server authentication is not configured." }, 500);
-  if (!geminiKey) return reply({ ai_available: false, error: "GEMINI_API_KEY secret is not configured." }, 503);
+  const openAiKey = Deno.env.get("OPENAI_API_KEY");
+  if (!url || !anonKey || !serviceKey) {
+    return reply({ error: "Supabase server authentication is not configured." }, 500);
+  }
+  if (!openAiKey) {
+    return reply({
+      ai_available: false,
+      error: "OPENAI_API_KEY is not configured. Supabase Edge Function Secrets-এ OpenAI API key সংরক্ষণ করুন।",
+      setup_required: true,
+    }, 503);
+  }
 
   const authHeader = req.headers.get("Authorization") ?? "";
   if (!authHeader.startsWith("Bearer ")) return reply({ error: "Unauthorized" }, 401);
@@ -45,103 +97,118 @@ Deno.serve(async (req: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return reply({ error: "Invalid JSON body." }, 400); }
-  const imageBase64 = String(body.image_base64 ?? "");
-  const mimeType = String(body.mime_type ?? "").toLowerCase();
+
+  const imageBase64 = String(body.image_base64 ?? "").replace(/^data:[^;]+;base64,/i, "").trim();
+  const mimeType = String(body.mime_type ?? "").toLowerCase().trim();
+  const fileName = String(body.file_name ?? (mimeType === "application/pdf" ? "supplier-invoice.pdf" : "supplier-invoice-image")).slice(0, 180);
   if (!["application/pdf", "image/jpeg", "image/png", "image/webp"].includes(mimeType)) {
-    return reply({ error: "শুধু PDF, JPG, PNG অথবা WebP ফাইল দেওয়া যাবে।" }, 400);
+    return reply({ error: "শুধু PDF, JPG, JPEG, PNG অথবা WebP ফাইল দেওয়া যাবে।" }, 400);
   }
   if (!imageBase64 || imageBase64.length > 14_000_000) {
-    return reply({ error: "ছবিটি খালি অথবা ১০ MB-এর বেশি। ছোট ছবি দিন।" }, 413);
+    return reply({ error: "ফাইলটি খালি অথবা ১০ MB-এর বেশি। ছোট PDF/ছবি দিন।" }, 413);
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    return reply({ error: "ছবির Base64 ডেটা সঠিক নয়। আবার আপলোড করুন।" }, 400);
   }
 
-  const prompt = `You are MediStock's visual document and medicine-pack recognition assistant. Inspect the supplied image or PDF directly using vision; inspect all PDF pages and do not rely on OCR-only assumptions.
-Return ONLY valid JSON with this exact shape:
-{
- "supplier_name": string|null,
- "invoice_number": string|null,
- "company_payable_bdt": string|null,
- "items": [
-  {"item_name": string|null, "brand_name": string|null, "generic_name": string|null,
-   "strength": string|null, "dosage_form": string|null, "box_quantity": string|null,
-   "pieces_per_box": string|null, "unit_tp_bdt": string|null, "line_total_bdt": string|null,
-   "confidence": number, "uncertain_fields": string[]}
- ],
- "visual_description": string,
- "overall_confidence": number,
- "review_notes_bn": string
-}
-Rules:
-- Preserve the invoice's printed item order and serial order exactly.
-- Copy visible values faithfully. Do not calculate or guess missing values.
-- If a field is unreadable or ambiguous, use null and name it in uncertain_fields.
-- Keep brand and generic names in English as printed; Generic Name is always an English field/value.
-- Distinguish box quantity from pieces per box. Never infer pieces per box from a brand or common pack size.
-- Amounts must be decimal strings as printed, without currency symbols or thousands separators.
-- This is visual extraction only, not medical advice. Never recommend medicine or dosage.
-- Do not invent supplier, medicine, strength, dosage form, quantity, price or invoice details.
-- If the image is a medicine package rather than an invoice, identify only clearly visible package text in the item fields and describe the package in visual_description.
-- All uncertain information must be explicitly flagged for human review.`;
-
-  const endpoint =
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=" +
-    encodeURIComponent(geminiKey);
-  const requestBody = JSON.stringify({
-    contents: [{ role: "user", parts: [
-      { text: prompt },
-      { inline_data: { mime_type: mimeType, data: imageBase64 } },
-    ] }],
-    generationConfig: { responseMimeType: "application/json", temperature: 0.1, maxOutputTokens: 3500 },
-  });
-
-  // Gemini can occasionally take unusually long or return 503 during demand spikes.
-  // Bound each attempt and retry transient failures once so the Edge Function
-  // returns a useful response before the caller's timeout.
-  let payload: any = null;
-  let lastError = "AI vision service temporarily unavailable.";
-  for (let attempt = 1; attempt <= 2; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 38_000);
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: requestBody,
-        signal: controller.signal,
-      });
-      if (response.ok) {
-        payload = await response.json();
-        break;
+  const visualPart = mimeType === "application/pdf"
+    ? {
+        type: "input_file",
+        filename: fileName.toLowerCase().endsWith(".pdf") ? fileName : "supplier-invoice.pdf",
+        file_data: `data:application/pdf;base64,${imageBase64}`,
       }
-      const detail = await response.text();
-      console.error("Gemini vision error", {
-        status: response.status,
-        attempt,
-        detail: detail.slice(0, 350),
-      });
-      lastError = response.status === 429 || response.status >= 500
-        ? "Gemini AI সার্ভারে সাময়িক চাপ রয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।"
-        : "Gemini AI অনুরোধ গ্রহণ করেনি। ছবির ধরন ও তথ্য যাচাই করুন।";
-      if (!(response.status === 408 || response.status === 429 || response.status >= 500) || attempt === 2) {
-        return reply({ ai_available: false, error: lastError }, response.status >= 500 ? 503 : 400);
-      }
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error("Gemini vision request failed", { attempt, message });
-      lastError = "Gemini AI থেকে সময়মতো উত্তর পাওয়া যায়নি। আবার চেষ্টা করুন।";
-      if (attempt === 2) return reply({ ai_available: false, error: lastError }, 504);
-    } finally {
-      clearTimeout(timer);
-    }
-    await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
-  }
-  if (!payload) return reply({ ai_available: false, error: lastError }, 503);
-  const output = payload?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("") ?? "";
+    : {
+        type: "input_image",
+        image_url: `data:${mimeType};base64,${imageBase64}`,
+        detail: "original",
+      };
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 110_000);
   try {
-    const parsed = JSON.parse(output);
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${openAiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: "gpt-6.3-astra",
+        input: [{
+          role: "user",
+          content: [
+            { type: "input_text", text: invoicePrompt },
+            visualPart,
+          ],
+        }],
+        text: { format: { type: "json_object" } },
+        max_output_tokens: 7000,
+      }),
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const detail = await response.text();
+      console.error("OpenAI invoice vision error", {
+        status: response.status,
+        detail: detail.slice(0, 700),
+      });
+      if (response.status === 401 || response.status === 403) {
+        return reply({ ai_available: false, error: "OpenAI API key সঠিক নয় অথবা API ব্যবহারের অনুমতি নেই। Supabase Secrets-এ key যাচাই করুন।" }, 502);
+      }
+      if (response.status === 429) {
+        return reply({ ai_available: false, error: "OpenAI API quota শেষ, billing সক্রিয় নয় অথবা rate limit হয়েছে। OpenAI Platform-এর Usage/Billing পরীক্ষা করুন।" }, 429);
+      }
+      return reply({ ai_available: false, error: "OpenAI Vision অনুরোধ ব্যর্থ হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।", provider_status: response.status }, 502);
+    }
+
+    const payload = await response.json();
+    const output = Array.isArray(payload?.output)
+      ? payload.output.flatMap((entry: any) => Array.isArray(entry?.content)
+          ? entry.content.filter((part: any) => part?.type === "output_text").map((part: any) => part.text ?? "")
+          : []).join("")
+      : "";
+    if (!output.trim()) {
+      console.error("OpenAI vision returned no output text", JSON.stringify(payload).slice(0, 1200));
+      return reply({ ai_available: false, error: "AI কোনো বিশ্লেষণ ফল দেয়নি। পরিষ্কার ছবি দিয়ে আবার চেষ্টা করুন।" }, 502);
+    }
+
+    let parsed: any;
+    try {
+      parsed = JSON.parse(output);
+    } catch {
+      console.error("OpenAI vision returned invalid JSON", output.slice(0, 1200));
+      return reply({ ai_available: false, error: "AI-এর ফল সঠিক JSON নয়। একই বিল আবার বিশ্লেষণ করুন।" }, 502);
+    }
     if (!Array.isArray(parsed.items)) parsed.items = [];
-    return reply({ ai_available: true, model: "Gemini 3.8 Flash Vision", result: parsed });
-  } catch {
-    console.error("Gemini vision returned invalid JSON", output.slice(0, 500));
-    return reply({ ai_available: false, error: "AI returned an unreadable result. Please retry with a clearer image." }, 502);
+    parsed.items = parsed.items.map((item: any) => ({
+      item_name: item?.item_name ?? null,
+      brand_name: item?.brand_name ?? null,
+      generic_name: item?.generic_name ?? null,
+      strength: item?.strength ?? null,
+      dosage_form: item?.dosage_form ?? null,
+      box_quantity: item?.box_quantity == null ? null : String(item.box_quantity),
+      pieces_per_box: item?.pieces_per_box == null ? null : String(item.pieces_per_box),
+      unit_tp_bdt: item?.unit_tp_bdt == null ? null : String(item.unit_tp_bdt),
+      line_total_bdt: item?.line_total_bdt == null ? null : String(item.line_total_bdt),
+      confidence: Number.isFinite(Number(item?.confidence)) ? Math.max(0, Math.min(1, Number(item.confidence))) : 0,
+      uncertain_fields: Array.isArray(item?.uncertain_fields) ? item.uncertain_fields.map(String) : [],
+    }));
+    return reply({
+      ai_available: true,
+      model: "OpenAI GPT-6.3 Astra Vision",
+      result: parsed,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error("OpenAI invoice vision request failed", message);
+    return reply({
+      ai_available: false,
+      error: message.includes("abort") || message.includes("signal")
+        ? "OpenAI Vision থেকে সময়মতো উত্তর আসেনি। ফাইল ছোট করে বা পৃষ্ঠা ভাগ করে আবার চেষ্টা করুন।"
+        : "OpenAI Vision সংযোগে সমস্যা হয়েছে। ইন্টারনেট ও API status পরীক্ষা করে আবার চেষ্টা করুন।",
+    }, 504);
+  } finally {
+    clearTimeout(timer);
   }
 });
