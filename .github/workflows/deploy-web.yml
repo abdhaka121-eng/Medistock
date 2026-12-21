@@ -62,6 +62,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Configure PDF.js for browser PDF OCR
+        run: dart run pdfx:install_web
+
       - name: Build Web
         run: flutter build web --release --base-href "/Medistock/"
 
