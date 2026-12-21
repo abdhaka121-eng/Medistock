@@ -370,6 +370,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           'medistock-vision-analyze',
           body: {
             'mime_type': mimeType,
+            'file_name': file.name,
             'image_base64': base64Encode(bytes),
           },
         ).timeout(
@@ -472,7 +473,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
               child: Text('MediStock Vision AI',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
             ),
-            Text('Gemini 3.8 Flash',
+            Text('OpenAI GPT Vision',
                 style: TextStyle(fontSize: 10, color: statusColor, fontWeight: FontWeight.w700)),
           ]),
           const SizedBox(height: 8),
