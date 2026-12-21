@@ -470,20 +470,30 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
     String? capture(RegExp pattern) => pattern.firstMatch(text)?.group(1)?.trim();
 
     final supplier = capture(RegExp(
-      r'(?:supplier|vendor|company name|party name)\\s*[:\\-]\\s*([^\\r\\n]+)',
+      r'(?:supplier|vendor|company name|party name)\s*[:\-]\s*([^\r\n]+)',
       caseSensitive: false,
     ));
     final invoiceNumber = capture(RegExp(
-      r'(?:invoice|inv)\\s*(?:no\\.?|number|#)\\s*[:#\\-]?\\s*([A-Z0-9\\-/]+)',
+      r'(?:invoice|inv)\s*(?:no\.?|number|#)\s*[:#\-]?\s*([A-Z0-9\-/]+)',
       caseSensitive: false,
     ));
     final payable = capture(RegExp(
-      r'(?:company\\s*payable|net\\s*payable|amount\\s*payable|grand\\s*total|invoice\\s*total)\\s*[:\\-]?\\s*(?:bdt|tk\\.?|৳)?\\s*([0-9,]+(?:\\.[0-9]{1,2})?)',
+      r'(?:company\s*payable|net\s*payable|amount\s*payable|grand\s*total|invoice\s*total)\s*[:\-]?\s*(?:bdt|tk\.?|৳)?\s*([0-9,]+(?:\.[0-9]{1,2})?)',
       caseSensitive: false,
     ));
 
+    // Only map quantity/TP/amount into financial fields when the invoice's
+    // own column headings identify those meanings. OCR must never infer pack
+    // size or reinterpret a generic quantity as box quantity.
+    final hasBoxQuantityColumn = RegExp(
+      r'(?:(?:box|pack|carton)\s*(?:qty|quantity)|(?:qty|quantity)\s*(?:of\s*)?(?:box|pack|carton))',
+      caseSensitive: false,
+    ).hasMatch(text);
+    final hasTpColumn = RegExp(r'\bTP\b|trade\s*price', caseSensitive: false).hasMatch(text);
+    final hasAmountColumn = RegExp(r'line\s*(?:total|amount)|amount|total', caseSensitive: false).hasMatch(text);
+
     final items = <Map<String, dynamic>>[];
-    for (final rawLine in text.split(RegExp(r'[\\r\\n]+'))) {
+    for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
       final line = rawLine.trim();
       if (line.isEmpty ||
           RegExp(r'total|subtotal|payable|discount|vat|tax|invoice|amount|page',
@@ -491,12 +501,11 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
         continue;
       }
 
-      // Treat the final three numeric columns as quantity, TP/box and line
-      // amount only when exact paisa arithmetic confirms qty × TP = amount.
       final match = RegExp(
-        r'^(.+?)\\s+([0-9,]+)\\s+([0-9,]+(?:\\.[0-9]{1,2})?)\\s+([0-9,]+(?:\\.[0-9]{1,2})?)$',
+        r'^(.+?)\s+([0-9,]+)\s+([0-9,]+(?:\.[0-9]{1,2})?)\s+([0-9,]+(?:\.[0-9]{1,2})?)$',
       ).firstMatch(line);
-      if (match == null) continue;
+      if (match == null || !hasTpColumn || !hasAmountColumn) continue;
+
       final itemName = match.group(1)!.trim();
       final quantityText = match.group(2)!.replaceAll(',', '');
       final quantity = int.tryParse(quantityText);
@@ -508,18 +517,20 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
           tpPaisa == null || totalPaisa == null) continue;
       if ((quantity * tpPaisa - totalPaisa).abs() > 1) continue;
 
+      final uncertain = <String>['generic_name', 'strength', 'dosage_form', 'pieces_per_box'];
+      if (!hasBoxQuantityColumn) uncertain.add('box_quantity');
       items.add({
         'item_name': itemName,
         'brand_name': itemName,
         'generic_name': null,
         'strength': null,
         'dosage_form': null,
-        'box_quantity': quantity.toString(),
+        'box_quantity': hasBoxQuantityColumn ? quantity.toString() : null,
         'pieces_per_box': null,
         'unit_tp_bdt': tpText,
         'line_total_bdt': totalText,
         'confidence': 0.55,
-        'uncertain_fields': ['generic_name', 'strength', 'dosage_form', 'pieces_per_box'],
+        'uncertain_fields': uncertain,
       });
     }
 
@@ -531,15 +542,15 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
       'visual_description': 'On-device OCR text extraction from $fileName',
       'overall_confidence': items.isEmpty ? 0.25 : 0.55,
       'review_notes_bn': items.isEmpty
-          ? 'OCR লেখা পাওয়া গেছে, তবে পণ্যের সারির সংখ্যা-কলাম নির্ভরযোগ্যভাবে মেলেনি। নিচের OCR লেখা দেখে হাতে তথ্য পূরণ করুন।'
-          : 'OCR থেকে শনাক্ত তথ্য প্রাথমিকভাবে বসানো হয়েছে। Generic Name, Strength, Dosage Form এবং Pieces per Box অনুমান করা হয়নি; সব তথ্য যাচাই করুন।',
+          ? 'OCR লেখা পাওয়া গেছে, তবে invoice column heading ও সংখ্যা নির্ভরযোগ্যভাবে মেলেনি। OCR লেখা দেখে হাতে তথ্য পূরণ করুন।'
+          : 'OCR থেকে প্রাথমিক তথ্য শনাক্ত হয়েছে। Pieces per Box এবং অন্য অনুপস্থিত তথ্য অনুমান করা হয়নি; সব তথ্য যাচাই করুন।',
     };
   }
 
   Widget _aiProgressPanel() {
     if (_aiStatus.isEmpty) return const SizedBox.shrink();
-    final failed = _aiStatus.startsWith('বিশ্লেষণ থেমে গেছে:');
-    final complete = _aiStatus.startsWith('বিশ্লেষণ সম্পন্ন') || _aiStatus.startsWith('AI যাচাই সম্পন্ন');
+    final failed = _aiStatus.startsWith('OCR বিশ্লেষণ থেমে গেছে:');
+    final complete = _aiStatus.startsWith('OCR সম্পন্ন') || _aiStatus.startsWith('বিশ্লেষণ সম্পন্ন') || _aiStatus.startsWith('AI যাচাই সম্পন্ন');
     final statusColor = failed
         ? const Color(0xFFB42318)
         : complete
@@ -567,7 +578,7 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
             ),
             const SizedBox(width: 8),
             const Expanded(
-              child: Text('MediStock Vision AI',
+              child: Text('MediStock On-device OCR',
                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
             ),
             Text('On-device OCR',
