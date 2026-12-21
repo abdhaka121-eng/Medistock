@@ -378,8 +378,8 @@ class _SupplierInvoicePageState extends State<SupplierInvoicePage> {
                 const maxDimension = 1800.0;
                 final scale = maxDimension / math.max(pdfPage.width, pdfPage.height);
                 final rendered = await pdfPage.render(
-                  width: math.max(1, (pdfPage.width * scale).round()),
-                  height: math.max(1, (pdfPage.height * scale).round()),
+                  width: math.max(1, (pdfPage.width * scale).round()).toDouble(),
+                  height: math.max(1, (pdfPage.height * scale).round()).toDouble(),
                   format: PdfPageImageFormat.png,
                 );
                 final pageBytes = rendered?.bytes;
